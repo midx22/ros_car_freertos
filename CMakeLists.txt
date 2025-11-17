@@ -49,7 +49,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     MDK-ARM/application/bsp_encoder.c
     MDK-ARM/application/pid.c
     MDK-ARM/application/bno080.c
-    MDK-ARM/application/bno080_test.c
 )
 
 # Add include paths

@@ -35,8 +35,6 @@
 #include "stdio.h"
 #include "bsp_encoder.h"
 #include "bsp_motor.h"
-#include "bno080.h"
-#include "i2c.h"
 // 外部变量声明
 extern DMA_HandleTypeDef hdma_usart1_rx;
 /* USER CODE END Includes */
@@ -369,60 +367,10 @@ void Start_encoder_task(void *argument)
 void Start_bno080_task(void *argument)
 {
   /* USER CODE BEGIN Start_bno080_task */
-  // 初始化BNO080
-  BNO080_t bno080;
-  
-  my_printf(&huart1, "=== BNO080 Task Started ===\r\n");
-  
-  // 初始化BNO080传感器
-  if (BNO080_Init(&bno080, &hi2c1, BNO080_I2C_ADDRESS) != HAL_OK) {
-    my_printf(&huart1, "[ERROR] BNO080 initialization failed!\r\n");
-    vTaskSuspend(NULL); // 挂起任务
-  }
-  
-  my_printf(&huart1, "[INFO] BNO080 initialized successfully!\r\n");
-  
-  // 等待传感器稳定
-  osDelay(500);
-  
-  // 使能传感器报告 (100ms间隔)
-  BNO080_EnableReport(&bno080, SENSOR_REPORTID_ACCELEROMETER, 100000);
-  BNO080_EnableReport(&bno080, SENSOR_REPORTID_GYROSCOPE, 100000);
-  BNO080_EnableReport(&bno080, SENSOR_REPORTID_MAGNETIC_FIELD, 100000);
-  BNO080_EnableReport(&bno080, SENSOR_REPORTID_ROTATION_VECTOR, 100000);
-  BNO080_EnableReport(&bno080, SENSOR_REPORTID_LINEAR_ACCELERATION, 100000);
-  BNO080_EnableReport(&bno080, SENSOR_REPORTID_GRAVITY, 100000);
-  
-  my_printf(&huart1, "[INFO] BNO080 sensor reports enabled\r\n");
-  
-  uint32_t last_print = 0;
-  
   /* Infinite loop */
   for(;;)
   {
-    // 检查是否有数据可用
-    if (BNO080_DataAvailable(&bno080)) {
-      // 读取并解析数据
-      if (BNO080_ReadData(&bno080) == HAL_OK) {
-        // 每500ms打印一次传感器数据
-        if (HAL_GetTick() - last_print >= 500) {
-          my_printf(&huart1, "\r\n=== BNO080 Sensor Data ===\r\n");
-          my_printf(&huart1, "Accel: X=%.3f, Y=%.3f, Z=%.3f m/s²\r\n", 
-                   bno080.accel.x, bno080.accel.y, bno080.accel.z);
-          my_printf(&huart1, "Gyro:  X=%.3f, Y=%.3f, Z=%.3f rad/s\r\n", 
-                   bno080.gyro.x, bno080.gyro.y, bno080.gyro.z);
-          my_printf(&huart1, "Mag:   X=%.1f, Y=%.1f, Z=%.1f uT\r\n", 
-                   bno080.mag.x, bno080.mag.y, bno080.mag.z);
-          my_printf(&huart1, "Quat:  W=%.3f, X=%.3f, Y=%.3f, Z=%.3f\r\n", 
-                   bno080.quat.w, bno080.quat.x, bno080.quat.y, bno080.quat.z);
-          my_printf(&huart1, "============================\r\n");
-          
-          last_print = HAL_GetTick();
-        }
-      }
-    }
-    
-    osDelay(10); // 10ms延时，100Hz检查频率
+    osDelay(1);
   }
   /* USER CODE END Start_bno080_task */
 }
