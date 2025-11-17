@@ -35,6 +35,8 @@ ros_car_freertos\freertos.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_c
 ros_car_freertos\freertos.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_flash.h
 ros_car_freertos\freertos.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_flash_ex.h
 ros_car_freertos\freertos.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_flash_ramfunc.h
+ros_car_freertos\freertos.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_i2c.h
+ros_car_freertos\freertos.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_i2c_ex.h
 ros_car_freertos\freertos.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pwr.h
 ros_car_freertos\freertos.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pwr_ex.h
 ros_car_freertos\freertos.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h
@@ -53,3 +55,6 @@ ros_car_freertos\freertos.o: ./application/bsp_encoder.h
 ros_car_freertos\freertos.o: ../Core/Inc/tim.h
 ros_car_freertos\freertos.o: ./application/bsp_motor.h
 ros_car_freertos\freertos.o: ../Core/Inc/gpio.h
+ros_car_freertos\freertos.o: ./application/mpu6050.h
+ros_car_freertos\freertos.o: ../Core/Inc/i2c.h
+ros_car_freertos\freertos.o: G:\app\keil\ARM\ARMCC\Bin\..\include\math.h

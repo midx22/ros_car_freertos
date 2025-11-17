@@ -48,7 +48,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     MDK-ARM/application/bsp_motor.c
     MDK-ARM/application/bsp_encoder.c
     MDK-ARM/application/pid.c
-    MDK-ARM/application/bno080.c
+    MDK-ARM/application/mpu6050.c
 )
 
 # Add include paths
