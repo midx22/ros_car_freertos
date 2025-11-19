@@ -1,6 +1,6 @@
 Dependencies for Project 'ros_car_freertos', Target 'ros_car_freertos': (DO NOT MODIFY !)
 CompilerVersion: 5060960::V5.06 update 7 (build 960)::.\ARMCC
-F (startup_stm32f407xx.s)(0x691D647D)(--cpu Cortex-M4.fp.sp -g --apcs=interwork --pd "__MICROLIB SETA 1" -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include--pd "__UVISION_VERSION SETA 543" --pd "STM32F407xx SETA 1" --pd "_RTE_ SETA 1"--list startup_stm32f407xx.lst --xref -o ros_car_freertos\startup_stm32f407xx.o --depend ros_car_freertos\startup_stm32f407xx.d)
+F (startup_stm32f407xx.s)(0x691D67FD)(--cpu Cortex-M4.fp.sp -g --apcs=interwork --pd "__MICROLIB SETA 1" -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include--pd "__UVISION_VERSION SETA 543" --pd "STM32F407xx SETA 1" --pd "_RTE_ SETA 1"--list startup_stm32f407xx.lst --xref -o ros_car_freertos\startup_stm32f407xx.o --depend ros_car_freertos\startup_stm32f407xx.d)
 F (../Core/Src/main.c)(0x691C71D0)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\main.o --omf_browse ros_car_freertos\main.crf --depend ros_car_freertos\main.d)
 I (../Core/Inc/main.h)(0x691B1136)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x68E9122A)
@@ -51,7 +51,7 @@ I (../Core/Inc/i2c.h)(0x691B1135)
 I (../Core/Inc/tim.h)(0x691A7D9E)
 I (../Core/Inc/usart.h)(0x691C7941)
 I (../Core/Inc/gpio.h)(0x691A7D9D)
-F (../Core/Src/gpio.c)(0x691D6479)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\gpio.o --omf_browse ros_car_freertos\gpio.crf --depend ros_car_freertos\gpio.d)
+F (../Core/Src/gpio.c)(0x691D67E7)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\gpio.o --omf_browse ros_car_freertos\gpio.crf --depend ros_car_freertos\gpio.d)
 I (../Core/Inc/gpio.h)(0x691A7D9D)
 I (../Core/Inc/main.h)(0x691B1136)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x68E9122A)
@@ -86,7 +86,7 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pwr_ex.h)(0x68E9122A)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x68E9122A)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x68E9122A)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x68E9122A)
-F (../Core/Src/freertos.c)(0x691D66BC)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\freertos.o --omf_browse ros_car_freertos\freertos.crf --depend ros_car_freertos\freertos.d)
+F (../Core/Src/freertos.c)(0x691D7156)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\freertos.o --omf_browse ros_car_freertos\freertos.crf --depend ros_car_freertos\freertos.d)
 I (../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h)(0x68E910C4)
 I (G:\app\keil\ARM\ARMCC\include\stddef.h)(0x5E8E3CC2)
 I (G:\app\keil\ARM\ARMCC\include\stdint.h)(0x5E8E3CC2)
@@ -138,11 +138,12 @@ I (../Core/Inc/dma.h)(0x691ABB8A)
 I (G:\app\keil\ARM\ARMCC\include\stdlib.h)(0x5E8E3CC2)
 I (G:\app\keil\ARM\ARMCC\include\stdarg.h)(0x5E8E3CC2)
 I (G:\app\keil\ARM\ARMCC\include\stdio.h)(0x5E8E3CC2)
+I (G:\app\keil\ARM\ARMCC\include\math.h)(0x5E8E3CC2)
 I (./application/bsp_encoder.h)(0x691AC903)
 I (../Core/Inc/tim.h)(0x691A7D9E)
-I (./application/bsp_motor.h)(0x691D63EB)
+I (./application/bsp_motor.h)(0x691D7156)
+I (../Core/Inc/gpio.h)(0x691A7D9D)
 I (./application/mpu6050.h)(0x691B362E)
-I (G:\app\keil\ARM\ARMCC\include\math.h)(0x5E8E3CC2)
 I (./application/pid.h)(0x691AD3EE)
 F (../Core/Src/dma.c)(0x691C72A9)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\dma.o --omf_browse ros_car_freertos\dma.crf --depend ros_car_freertos\dma.d)
 I (../Core/Inc/dma.h)(0x691ABB8A)
@@ -214,7 +215,7 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pwr_ex.h)(0x68E9122A)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x68E9122A)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x68E9122A)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x68E9122A)
-F (../Core/Src/tim.c)(0x691D647B)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\tim.o --omf_browse ros_car_freertos\tim.crf --depend ros_car_freertos\tim.d)
+F (../Core/Src/tim.c)(0x691D67E9)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\tim.o --omf_browse ros_car_freertos\tim.crf --depend ros_car_freertos\tim.d)
 I (../Core/Inc/tim.h)(0x691A7D9E)
 I (../Core/Inc/main.h)(0x691B1136)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x68E9122A)
@@ -1196,8 +1197,8 @@ I (../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F/portmacro.h
 I (../Middlewares/Third_Party/FreeRTOS/Source/include/mpu_wrappers.h)(0x68E910C4)
 I (../Middlewares/Third_Party/FreeRTOS/Source/include/task.h)(0x68E910C4)
 I (../Middlewares/Third_Party/FreeRTOS/Source/include/list.h)(0x68E910C4)
-F (.\application\bsp_motor.c)(0x691D666E)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\bsp_motor.o --omf_browse ros_car_freertos\bsp_motor.crf --depend ros_car_freertos\bsp_motor.d)
-I (application\bsp_motor.h)(0x691D63EB)
+F (.\application\bsp_motor.c)(0x691D68CC)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\bsp_motor.o --omf_browse ros_car_freertos\bsp_motor.crf --depend ros_car_freertos\bsp_motor.d)
+I (application\bsp_motor.h)(0x691D7156)
 I (../Core/Inc/main.h)(0x691B1136)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h)(0x68E9122A)
 I (../Core/Inc/stm32f4xx_hal_conf.h)(0x691B1136)
@@ -1232,9 +1233,11 @@ I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h)(0x68E9122A)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h)(0x68E9122A)
 I (../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h)(0x68E9122A)
 I (../Core/Inc/tim.h)(0x691A7D9E)
-I (G:\app\keil\ARM\ARMCC\include\math.h)(0x5E8E3CC2)
-I (G:\app\keil\ARM\ARMCC\include\stdlib.h)(0x5E8E3CC2)
-F (.\application\bsp_motor.h)(0x691D63EB)()
+I (../Core/Inc/gpio.h)(0x691A7D9D)
+I (../Core/Inc/usart.h)(0x691C7941)
+I (G:\app\keil\ARM\ARMCC\include\stdio.h)(0x5E8E3CC2)
+I (G:\app\keil\ARM\ARMCC\include\string.h)(0x5E8E3CC2)
+F (.\application\bsp_motor.h)(0x691D7156)()
 F (.\application\bsp_encoder.c)(0x691AC903)(--c99 -c --cpu Cortex-M4.fp.sp -D__MICROLIB -g -O2 --apcs=interwork --split_sections -I ../Core/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc -I ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy -I ../Middlewares/Third_Party/FreeRTOS/Source/include -I ../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I ../Drivers/CMSIS/Device/ST/STM32F4xx/Include -I ../Drivers/CMSIS/Include -I ./application -I ./application/DMP-I.\RTE\_ros_car_freertos-IG:\app\keil\pack\ARM\CMSIS\6.2.0\CMSIS\Core\Include-D__UVISION_VERSION="543" -DSTM32F407xx -D_RTE_ -DUSE_HAL_DRIVER -DSTM32F407xx-o ros_car_freertos\bsp_encoder.o --omf_browse ros_car_freertos\bsp_encoder.crf --depend ros_car_freertos\bsp_encoder.d)
 I (application\bsp_encoder.h)(0x691AC903)
 I (../Core/Inc/main.h)(0x691B1136)

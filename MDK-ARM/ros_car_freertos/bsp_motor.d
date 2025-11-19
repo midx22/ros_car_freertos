@@ -35,5 +35,7 @@ ros_car_freertos\bsp_motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_
 ros_car_freertos\bsp_motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h
 ros_car_freertos\bsp_motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h
 ros_car_freertos\bsp_motor.o: ../Core/Inc/tim.h
-ros_car_freertos\bsp_motor.o: G:\app\keil\ARM\ARMCC\Bin\..\include\math.h
-ros_car_freertos\bsp_motor.o: G:\app\keil\ARM\ARMCC\Bin\..\include\stdlib.h
+ros_car_freertos\bsp_motor.o: ../Core/Inc/gpio.h
+ros_car_freertos\bsp_motor.o: ../Core/Inc/usart.h
+ros_car_freertos\bsp_motor.o: G:\app\keil\ARM\ARMCC\Bin\..\include\stdio.h
+ros_car_freertos\bsp_motor.o: G:\app\keil\ARM\ARMCC\Bin\..\include\string.h

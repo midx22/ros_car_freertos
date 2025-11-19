@@ -33,6 +33,7 @@
 #include "stdarg.h"
 #include "string.h"
 #include "stdio.h"
+#include "math.h"
 #include "bsp_encoder.h"
 #include "bsp_motor.h"
 #include "mpu6050.h"
@@ -62,6 +63,10 @@ uint8_t Is_Vehicle_Tilted(float threshold);
 
 // 速度控制函数声明 (已移动到bsp_motor.h)
 void Test_Motor_Direction(void);
+
+// 电机测试函数声明
+void Motor_Test_Sequence(void);
+void Motor_Test_Step_Handler(uint32_t current_time);
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -71,10 +76,19 @@ void Test_Motor_Direction(void);
 uint8_t uart_rx_buffer[UART_RX_BUFFER_SIZE];
 uint8_t uart5_rx_buffer[UART_RX_BUFFER_SIZE];  // 添加UART5接收缓冲区
 
+// 电机实体
+Motor_t left_motor;
+Motor_t right_motor;
+
 
 // MPU6050 数据结构
 MPU6050_DMP_Data_t mpu6050_data;
 static uint8_t mpu6050_init_success = 0;
+
+// 电机测试状态变量
+static uint32_t motor_test_start_time = 0;
+static uint8_t motor_test_step = 0;
+static uint8_t motor_test_active = 1;  // 启动测试
 
 // FreeRTOS流缓冲区
 #define STREAM_BUFFER_SIZE 512
@@ -159,11 +173,11 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
   // 初始化编码器
   Encoder_Init();
-  Motor_Init();
   // 创建并初始化电机 - 使用PWM通道控制
 
   // 初始化A4950驱动硬件
-
+  Motor_Create(&left_motor, &htim1, TIM_CHANNEL_2, GPIOE, GPIO_PIN_9, 1); 
+  Motor_Create(&right_motor, &htim1, TIM_CHANNEL_4, GPIOE, GPIO_PIN_13, 0);
   
   // 创建静态流缓冲区 - USART1
   xUart1StreamBuffer = xStreamBufferCreateStatic(STREAM_BUFFER_SIZE,
@@ -296,26 +310,33 @@ void Start_motor_task(void *argument)
   /* USER CODE BEGIN Start_motor_task */
   osDelay(1500); // 等待编码器任务稳定
    
-  my_printf(&huart1, "=== Motor Task: Encoder Update Only ===\r\n");
+  my_printf(&huart1, "=== Motor Test Task Started ===\r\n");
+  my_printf(&huart1, "Motor test sequence will begin in 3 seconds...\r\n");
+  
+  // 初始化测试参数
+  motor_test_start_time = HAL_GetTick() + 3000; // 3秒后开始测试
+  motor_test_step = 0;
+  motor_test_active = 1;
           
   uint32_t last_time = HAL_GetTick();
-  const uint32_t CONTROL_INTERVAL = 20;   // 20ms编码器更新周期 (50Hz)
+  const uint32_t CONTROL_INTERVAL = 20;   // 20ms控制周期 (50Hz)
 
   /* Infinite loop */
   for(;;)
   {
-
-    Motor_SetSpeed(1, 4000);  
-    Motor_SetSpeed(2, -4000);
     uint32_t current_time = HAL_GetTick();
 
-    // 每20ms更新一次编码器数据
+    // 每20ms执行一次控制循环
     if (current_time - last_time >= CONTROL_INTERVAL) {
       last_time = current_time;
       
-      // 只负责更新编码器数据
+      // 更新编码器数据
       Encoder_Update();
-    }  
+      
+
+      
+    }
+
     osDelay(5); // 5ms基础延时
   }
   /* USER CODE END Start_motor_task */
@@ -488,24 +509,29 @@ void Start_blue_tooth(void *argument)
         switch(command)
         {
           case 'G':  // 前进
-
+                Motor_SetSpeed(&left_motor, -70);
+                Motor_SetSpeed(&right_motor, -10);
             break;
             
           case 'K':  // 后退
-
+                Motor_SetSpeed(&left_motor, 10);
+                Motor_SetSpeed(&right_motor, 70);
             break;
             
           case 'H':  // 左转            A4950_SetDualSpeed(20, 60);  // 左轮慢，右轮快
-
+                Motor_SetSpeed(&left_motor, 10);
+                Motor_SetSpeed(&right_motor, -10);
             break;
             
           case 'J':  // 右转
 
-
+                Motor_SetSpeed(&left_motor, -70); 
+                Motor_SetSpeed(&right_motor, 70);
             break;
             
           case 'I':  // 停止
-
+                 Motor_SetSpeed(&left_motor, 0); 
+                Motor_SetSpeed(&right_motor, 0);
 
             break;
             
