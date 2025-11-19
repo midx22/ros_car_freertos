@@ -34,3 +34,11 @@ ros_car_freertos\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pwr_
 ros_car_freertos\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h
 ros_car_freertos\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h
 ros_car_freertos\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h
+ros_car_freertos\usart.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
+ros_car_freertos\usart.o: ../Core/Inc/FreeRTOSConfig.h
+ros_car_freertos\usart.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
+ros_car_freertos\usart.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h
+ros_car_freertos\usart.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/deprecated_definitions.h
+ros_car_freertos\usart.o: ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F/portmacro.h
+ros_car_freertos\usart.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/mpu_wrappers.h
+ros_car_freertos\usart.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/stream_buffer.h

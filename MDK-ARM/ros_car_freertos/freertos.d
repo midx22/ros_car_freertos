@@ -54,7 +54,6 @@ ros_car_freertos\freertos.o: G:\app\keil\ARM\ARMCC\Bin\..\include\stdio.h
 ros_car_freertos\freertos.o: ./application/bsp_encoder.h
 ros_car_freertos\freertos.o: ../Core/Inc/tim.h
 ros_car_freertos\freertos.o: ./application/bsp_motor.h
-ros_car_freertos\freertos.o: ../Core/Inc/gpio.h
 ros_car_freertos\freertos.o: ./application/mpu6050.h
-ros_car_freertos\freertos.o: ../Core/Inc/i2c.h
 ros_car_freertos\freertos.o: G:\app\keil\ARM\ARMCC\Bin\..\include\math.h
+ros_car_freertos\freertos.o: ./application/pid.h

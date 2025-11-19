@@ -9,7 +9,11 @@
  *      @details    All functions are preceded by the dmp_ prefix to
  *                  differentiate among MPL and general driver function calls.
  */
-#include "AllHeader.h"
+#include "inv_mpu.h"
+#include "inv_mpu_dmp_motion_driver.h"
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
 
 
 #define  MOTION_DRIVER_TARGET_MSP430

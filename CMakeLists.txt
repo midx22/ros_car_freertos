@@ -49,12 +49,17 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     MDK-ARM/application/bsp_encoder.c
     MDK-ARM/application/pid.c
     MDK-ARM/application/mpu6050.c
+    MDK-ARM/application/i2c_interface.c
+    # DMP库源文件
+    MDK-ARM/application/DMP/inv_mpu.c
+    MDK-ARM/application/DMP/inv_mpu_dmp_motion_driver.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     MDK-ARM/application
+    MDK-ARM/application/DMP
 )
 
 # Add project symbols (macros)

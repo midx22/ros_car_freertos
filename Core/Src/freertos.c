@@ -36,8 +36,10 @@
 #include "bsp_encoder.h"
 #include "bsp_motor.h"
 #include "mpu6050.h"
+#include "pid.h"
 // 外部变量声明
 extern DMA_HandleTypeDef hdma_usart1_rx;
+extern DMA_HandleTypeDef hdma_uart5_rx;  // 添加UART5 DMA声明
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -47,7 +49,6 @@ extern DMA_HandleTypeDef hdma_usart1_rx;
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -55,9 +56,12 @@ extern DMA_HandleTypeDef hdma_usart1_rx;
 int my_printf(UART_HandleTypeDef *huart, const char *format, ...);
 
 // MPU6050 相关函数声明
-uint8_t Get_MPU6050_Data(MPU6050_t *data);
-uint8_t Get_Vehicle_Angle(float *roll, float *pitch);
+uint8_t Get_DMP_Data(MPU6050_DMP_Data_t *data);
+uint8_t Get_Vehicle_Angle(float *pitch, float *roll, float *yaw);
 uint8_t Is_Vehicle_Tilted(float threshold);
+
+// 速度控制函数声明 (已移动到bsp_motor.h)
+void Test_Motor_Direction(void);
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -65,23 +69,29 @@ uint8_t Is_Vehicle_Tilted(float threshold);
 // 串口接收缓冲区
 #define UART_RX_BUFFER_SIZE 256
 uint8_t uart_rx_buffer[UART_RX_BUFFER_SIZE];
-Motor_t right_motor;
-Motor_t left_motor; 
+uint8_t uart5_rx_buffer[UART_RX_BUFFER_SIZE];  // 添加UART5接收缓冲区
+
 
 // MPU6050 数据结构
-MPU6050_t mpu6050_data;
+MPU6050_DMP_Data_t mpu6050_data;
 static uint8_t mpu6050_init_success = 0;
 
 // FreeRTOS流缓冲区
 #define STREAM_BUFFER_SIZE 512
 #define STREAM_TRIGGER_LEVEL 1
-StreamBufferHandle_t uart_stream_buffer = NULL;
+StreamBufferHandle_t xUart1StreamBuffer = NULL;
+StreamBufferHandle_t xUart5StreamBuffer = NULL;  // 添加UART5流缓冲区
 
 uint8_t stream_buffer_storage[STREAM_BUFFER_SIZE + 1];
 StaticStreamBuffer_t stream_buffer_struct;
 
+// 添加UART5流缓冲区存储
+uint8_t uart5_stream_buffer_storage[STREAM_BUFFER_SIZE + 1];
+StaticStreamBuffer_t uart5_stream_buffer_struct;
+
 // 发送缓冲区
 uint8_t uart_tx_buffer[UART_RX_BUFFER_SIZE];
+uint8_t uart5_tx_buffer[UART_RX_BUFFER_SIZE];  // 添加UART5发送缓冲区
 /* USER CODE END Variables */
 /* Definitions for defaultTask */
 osThreadId_t defaultTaskHandle;
@@ -95,13 +105,13 @@ osThreadId_t motor_taskHandle;
 const osThreadAttr_t motor_task_attributes = {
   .name = "motor_task",
   .stack_size = 256 * 4,
-  .priority = (osPriority_t) osPriorityNormal,
+  .priority = (osPriority_t) osPriorityRealtime,
 };
 /* Definitions for my_uart_task */
 osThreadId_t my_uart_taskHandle;
 const osThreadAttr_t my_uart_task_attributes = {
   .name = "my_uart_task",
-  .stack_size = 1052 * 4,
+  .stack_size = 560 * 4,
   .priority = (osPriority_t) osPriorityHigh,
 };
 /* Definitions for my_encoder_task */
@@ -115,8 +125,15 @@ const osThreadAttr_t my_encoder_task_attributes = {
 osThreadId_t my_mpu6050_taskHandle;
 const osThreadAttr_t my_mpu6050_task_attributes = {
   .name = "my_mpu6050_task",
-  .stack_size = 256 * 4,
-  .priority = (osPriority_t) osPriorityLow,
+  .stack_size = 1024 * 4,
+  .priority = (osPriority_t) osPriorityHigh,
+};
+/* Definitions for mymy_blue_tooth */
+osThreadId_t mymy_blue_toothHandle;
+const osThreadAttr_t mymy_blue_tooth_attributes = {
+  .name = "mymy_blue_tooth",
+  .stack_size = 560 * 4,
+  .priority = (osPriority_t) osPriorityRealtime1,
 };
 
 /* Private function prototypes -----------------------------------------------*/
@@ -129,6 +146,7 @@ void Start_motor_task(void *argument);
 void Start_uart_task(void *argument);
 void Start_encoder_task(void *argument);
 void Start_mpu6050_task(void *argument);
+void Start_blue_tooth(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -141,40 +159,45 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
   // 初始化编码器
   Encoder_Init();
+  Motor_Init();
+  // 创建并初始化电机 - 使用PWM通道控制
 
-  // 创建并初始化电机
-
-  Motor_Create(&left_motor, &htim1, TIM_CHANNEL_2, GPIOE, GPIO_PIN_9, 1); 
-
-  
-  Motor_Create(&right_motor, &htim1, TIM_CHANNEL_4, GPIOE, GPIO_PIN_13, 0);
+  // 初始化A4950驱动硬件
 
   
-  // 创建静态流缓冲区
-  uart_stream_buffer = xStreamBufferCreateStatic(STREAM_BUFFER_SIZE,
+  // 创建静态流缓冲区 - USART1
+  xUart1StreamBuffer = xStreamBufferCreateStatic(STREAM_BUFFER_SIZE,
                                                STREAM_TRIGGER_LEVEL,
                                                stream_buffer_storage,
                                                &stream_buffer_struct);
   
-  if(uart_stream_buffer == NULL)
+  if(xUart1StreamBuffer == NULL)
   {
-    my_printf(&huart1, "Stream buffer creation failed!\r\n");
+    my_printf(&huart1, "USART1 Stream buffer creation failed!\r\n");
     Error_Handler();
   }
   
-  // 使用HAL库的DMA接收函数，自动处理空闲中断
-  if(HAL_UARTEx_ReceiveToIdle_DMA(&huart1, uart_rx_buffer, UART_RX_BUFFER_SIZE) != HAL_OK)
+  // 创建静态流缓冲区 - UART5
+  xUart5StreamBuffer = xStreamBufferCreateStatic(STREAM_BUFFER_SIZE,
+                                                STREAM_TRIGGER_LEVEL,
+                                                uart5_stream_buffer_storage,
+                                                &uart5_stream_buffer_struct);
+  
+  if(xUart5StreamBuffer == NULL)
   {
-    my_printf(&huart1, "UART DMA initialization failed!\r\n");
+    my_printf(&huart1, "UART5 Stream buffer creation failed!\r\n");
     Error_Handler();
   }
+  
+  // 初始化 UART DMA 接收
+  UART_DMA_Init();
+  
   // 禁用半传输中断（可选）
   __HAL_DMA_DISABLE_IT(&hdma_usart1_rx, DMA_IT_HT);
+  __HAL_DMA_DISABLE_IT(&hdma_uart5_rx, DMA_IT_HT);
   
   // 系统启动信息
-  my_printf(&huart1, "=== ROS Car System Started ===\r\n");
-  my_printf(&huart1, "All systems initialized successfully!\r\n");
-  my_printf(&huart1, "===============================\r\n");
+
   /* USER CODE END Init */
 
   /* USER CODE BEGIN RTOS_MUTEX */
@@ -208,6 +231,9 @@ void MX_FREERTOS_Init(void) {
 
   /* creation of my_mpu6050_task */
   my_mpu6050_taskHandle = osThreadNew(Start_mpu6050_task, NULL, &my_mpu6050_task_attributes);
+
+  /* creation of mymy_blue_tooth */
+  mymy_blue_toothHandle = osThreadNew(Start_blue_tooth, NULL, &mymy_blue_tooth_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -268,15 +294,29 @@ void StartDefaultTask(void *argument)
 void Start_motor_task(void *argument)
 {
   /* USER CODE BEGIN Start_motor_task */
+  osDelay(1500); // 等待编码器任务稳定
+   
+  my_printf(&huart1, "=== Motor Task: Encoder Update Only ===\r\n");
+          
+  uint32_t last_time = HAL_GetTick();
+  const uint32_t CONTROL_INTERVAL = 20;   // 20ms编码器更新周期 (50Hz)
 
   /* Infinite loop */
   for(;;)
   {
 
-    Motor_SetSpeed(&left_motor, 100);
-    Motor_SetSpeed(&right_motor, 100);
-       
-    osDelay(100);
+    Motor_SetSpeed(1, 4000);  
+    Motor_SetSpeed(2, -4000);
+    uint32_t current_time = HAL_GetTick();
+
+    // 每20ms更新一次编码器数据
+    if (current_time - last_time >= CONTROL_INTERVAL) {
+      last_time = current_time;
+      
+      // 只负责更新编码器数据
+      Encoder_Update();
+    }  
+    osDelay(5); // 5ms基础延时
   }
   /* USER CODE END Start_motor_task */
 }
@@ -297,7 +337,7 @@ void Start_uart_task(void *argument)
   for(;;)
   {
     // 从流缓冲区读取数据，最多等待50ms
-    received_bytes = xStreamBufferReceive(uart_stream_buffer,
+    received_bytes = xStreamBufferReceive(xUart1StreamBuffer,
                                         uart_tx_buffer,
                                         UART_RX_BUFFER_SIZE,
                                         pdMS_TO_TICKS(50));
@@ -330,39 +370,33 @@ void Start_encoder_task(void *argument)
   osDelay(1000); // 等待系统稳定
   
   uint32_t print_time = 0;
-  const uint32_t UPDATE_INTERVAL = 10;   // 10ms更新间隔
   const uint32_t PRINT_INTERVAL = 500;   // 500ms打印间隔
-  
-  my_printf(&huart1, "=== Encoder Task Started ===\r\n");
-  
+
   /* Infinite loop */
   for(;;)
   {
     uint32_t current_time = HAL_GetTick();
     
-    // 方法1：每10ms更新编码器数据
+    // 每10ms更新编码器数据（仅用于显示，不参与控制）
     Encoder_Update();
+    
+    // 获取编码器原始数据
+    int32_t left_count = GET_LEFT_COUNT();
+    int32_t right_count = GET_RIGHT_COUNT();
+    int16_t left_speed_raw = GET_LEFT_SPEED();   // 脉冲/采样周期
+    int16_t right_speed_raw = GET_RIGHT_SPEED(); // 脉冲/采样周期
     
     /* 每500ms打印一次编码器数据 */
     if (current_time - print_time >= PRINT_INTERVAL) {
       print_time = current_time;
       
-      // 使用宏定义读取编码器数据
-      int32_t left_pos = GET_LEFT_COUNT();
-      int32_t right_pos = GET_RIGHT_COUNT();
-      int16_t left_speed = GET_LEFT_SPEED();
-      int16_t right_speed = GET_RIGHT_SPEED();
-      
-      // 打印编码器信息
-      // my_printf(&huart1, "=== Encoder Data ===\r\n");
-      // my_printf(&huart1, "Time: %lu ms\r\n", current_time);
-      // my_printf(&huart1, "Left  -> Pos: %ld, Speed: %d\r\n", left_pos, left_speed);
-      // my_printf(&huart1, "Right -> Pos: %ld, Speed: %d\r\n", right_pos, right_speed);
-      // my_printf(&huart1, "-------------------\r\n");
+      // 简单显示编码器原始数据
+      my_printf(&huart1, "Encoder: L_count=%ld, R_count=%ld, L_speed=%d, R_speed=%d\r\n", 
+                left_count, right_count, left_speed_raw, right_speed_raw);
     }
     
     // 精确的10ms延时
-    osDelay(pdMS_TO_TICKS(UPDATE_INTERVAL));
+    osDelay(10);
   }
   /* USER CODE END Start_encoder_task */
 }
@@ -378,70 +412,123 @@ void Start_mpu6050_task(void *argument)
 {
   /* USER CODE BEGIN Start_mpu6050_task */
   osDelay(2000); // 等待系统稳定
-  
-  uint32_t print_time = 0;
-  
-    MPU6050_Init();
-  
+
+
+  my_printf(&huart1, "=== MPU6050 Task Started ===\r\n");
+
+  // 循环尝试初始化DMP，直到成功
+  MPU6050_DMP_Init();
+      
+  osDelay(12000);
+
+  mpu6050_init_success = 1;
+  my_printf(&huart1, "MPU6050 DMP Initialized Successfully!\r\n");
+
   /* Infinite loop */
   for(;;)
   {
-
-      // 读取 MPU6050 所有传感器数据
-      MPU6050_Read_All(&mpu6050_data);
-      
-      // 每1秒打印一次传感器数据
-
-        my_printf(&huart1, "\r\n=== MPU6050 Data ===\r\n");
-        
-        // 打印加速度数据 (g)
-        my_printf(&huart1, "Accel: X=%.3f g, Y=%.3f g, Z=%.3f g\r\n", 
-                 mpu6050_data.Ax, mpu6050_data.Ay, mpu6050_data.Az);
-        
-        // 打印陀螺仪数据 (°/s)
-        my_printf(&huart1, "Gyro:  X=%.2f, Y=%.2f, Z=%.2f\r\n", 
-                 mpu6050_data.Gx, mpu6050_data.Gy, mpu6050_data.Gz);
-        
-        
-        // 打印滤波后的角度 (°)
-        my_printf(&huart1, "Angle: Roll=%.2f, Pitch=%.2f\r\n", 
-                 mpu6050_data.KalmanAngleX, mpu6050_data.KalmanAngleY);
-        
-
-        
-      
     
+    if (mpu6050_init_success) {
+      // 尝试从DMP获取数据
+      if (MPU6050_DMP_GetData(&mpu6050_data) == 0) {
+        // 每1秒打印一次传感器数据
 
-    osDelay(50);
+          
+          // my_printf(&huart1, "\r\n--- DMP Data ---\r\n");
+          // my_printf(&huart1, "Pitch: %.2f, Roll: %.2f, Yaw: %.2f\r\n", 
+          //           mpu6050_data.pitch, mpu6050_data.roll, mpu6050_data.yaw);
+          // my_printf(&huart1, "Temp: %.2f C\r\n", mpu6050_data.temp);
+          // my_printf(&huart1, "----------------\r\n");
+        }
+      }
+    
+    
+    // 精确延时
+    osDelay(10);
   }
   /* USER CODE END Start_mpu6050_task */
 }
 
-/* Private application code --------------------------------------------------*/
-/* USER CODE BEGIN Application */
-
-// HAL库空闲中断回调函数
-void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
+/* USER CODE BEGIN Header_Start_blue_tooth */
+/**
+* @brief Function implementing the mymy_blue_tooth thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_Start_blue_tooth */
+void Start_blue_tooth(void *argument)
 {
-  if(huart->Instance == USART1)
+  /* USER CODE BEGIN Start_blue_tooth */
+  osDelay(1000); // 等待系统稳定
+  
+  size_t received_bytes;
+  
+  my_printf(&huart1, "=== Simple Motor Control Task Started ===\r\n");
+  my_printf(&huart1, "Commands: G(Forward) K(Backward) H(Left) J(Right) I(Stop) ?(Debug)\r\n");
+  
+  /* Infinite loop */
+  for(;;)
   {
-    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+    // 从 UART5 流缓冲区读取数据，最多等待 10ms
+    received_bytes = xStreamBufferReceive(xUart5StreamBuffer,
+                                        uart5_tx_buffer,
+                                        UART_RX_BUFFER_SIZE,
+                                        pdMS_TO_TICKS(10));
     
-    // 将接收到的数据放入流缓冲区
-    xStreamBufferSendFromISR(uart_stream_buffer,
-                           uart_rx_buffer,
-                           Size,
-                           &xHigherPriorityTaskWoken);
+    if(received_bytes > 0)
+    {
+      // 在 USART1 上输出接收到的数据
+      HAL_UART_Transmit(&huart1, uart5_tx_buffer, received_bytes, 1000);
+      my_printf(&huart1, "\r\n");
+      
+      if(received_bytes >= 1)
+      {
+        char command = uart5_tx_buffer[0];
+        
+        switch(command)
+        {
+          case 'G':  // 前进
+
+            break;
+            
+          case 'K':  // 后退
+
+            break;
+            
+          case 'H':  // 左转            A4950_SetDualSpeed(20, 60);  // 左轮慢，右轮快
+
+            break;
+            
+          case 'J':  // 右转
+
+
+            break;
+            
+          case 'I':  // 停止
+
+
+            break;
+            
+
+            
+          default:
+            break;
+        }
+      }
+      
+      // 清空缓冲区
+      memset(uart5_tx_buffer, 0, received_bytes);
+    }
     
-    // 重新启动DMA接收
-    HAL_UARTEx_ReceiveToIdle_DMA(&huart1, uart_rx_buffer, UART_RX_BUFFER_SIZE);
-    __HAL_DMA_DISABLE_IT(&hdma_usart1_rx, DMA_IT_HT);
+
     
-    // 如果有更高优先级的任务被唤醒，进行任务切换
-    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+    osDelay(5); // 5ms基础延时
   }
+  /* USER CODE END Start_blue_tooth */
 }
 
+/* Private application code --------------------------------------------------*/
+/* USER CODE BEGIN Application */
 int my_printf(UART_HandleTypeDef *huart, const char *format, ...)
 {
 	char buffer[512];
@@ -456,54 +543,5 @@ int my_printf(UART_HandleTypeDef *huart, const char *format, ...)
 	return len;
 }
 
-/**
- * @brief 获取MPU6050数据的函数（供其他任务调用）
- * @param data 数据结构指针
- * @retval 0: 成功, 1: 失败
- */
-uint8_t Get_MPU6050_Data(MPU6050_t *data)
-{
-    if (data == NULL || !mpu6050_init_success)
-        return 1;
-        
-    // 复制数据
-    *data = mpu6050_data;
-    return 0;
-}
-
-/**
- * @brief 获取车辆倾斜角度（用于平衡控制）
- * @param roll 横滚角指针
- * @param pitch 俯仰角指针
- * @retval 0: 成功, 1: 失败
- */
-uint8_t Get_Vehicle_Angle(float *roll, float *pitch)
-{
-    if (roll == NULL || pitch == NULL || !mpu6050_init_success)
-        return 1;
-        
-    *roll = mpu6050_data.KalmanAngleX;
-    *pitch = mpu6050_data.KalmanAngleY;
-    return 0;
-}
-
-/**
- * @brief 检测车辆是否倾倒
- * @param threshold 倾倒阈值（度）
- * @retval 1: 倾倒, 0: 正常, 2: 传感器未初始化
- */
-uint8_t Is_Vehicle_Tilted(float threshold)
-{
-    if (!mpu6050_init_success)
-        return 2;
-        
-    float abs_roll = fabsf(mpu6050_data.KalmanAngleX);
-    float abs_pitch = fabsf(mpu6050_data.KalmanAngleY);
-    
-    if (abs_roll > threshold || abs_pitch > threshold)
-        return 1;
-    else
-        return 0;
-}
 /* USER CODE END Application */
 

@@ -43,7 +43,10 @@
 "ros_car_freertos\bsp_encoder.o"
 "ros_car_freertos\mpu6050.o"
 "ros_car_freertos\pid.o"
---strict --scatter "ros_car_freertos\ros_car_freertos.sct"
+"ros_car_freertos\i2c_interface.o"
+"ros_car_freertos\inv_mpu.o"
+"ros_car_freertos\inv_mpu_dmp_motion_driver.o"
+--library_type=microlib --strict --scatter "ros_car_freertos\ros_car_freertos.sct"
 --summary_stderr --info summarysizes --map --load_addr_map_info --xref --callgraph --symbols
 --info sizes --info totals --info unused --info veneers
 --list "ros_car_freertos.map" -o ros_car_freertos\ros_car_freertos.axf

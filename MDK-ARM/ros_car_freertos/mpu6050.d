@@ -1,5 +1,5 @@
 ros_car_freertos\mpu6050.o: application\mpu6050.c
-ros_car_freertos\mpu6050.o: application\mpu6050.h
+ros_car_freertos\mpu6050.o: application\MPU6050.h
 ros_car_freertos\mpu6050.o: ../Core/Inc/main.h
 ros_car_freertos\mpu6050.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
 ros_car_freertos\mpu6050.o: ../Core/Inc/stm32f4xx_hal_conf.h
@@ -34,5 +34,9 @@ ros_car_freertos\mpu6050.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pw
 ros_car_freertos\mpu6050.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h
 ros_car_freertos\mpu6050.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h
 ros_car_freertos\mpu6050.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h
-ros_car_freertos\mpu6050.o: ../Core/Inc/i2c.h
 ros_car_freertos\mpu6050.o: G:\app\keil\ARM\ARMCC\Bin\..\include\math.h
+ros_car_freertos\mpu6050.o: application\DMP/inv_mpu.h
+ros_car_freertos\mpu6050.o: application\DMP/inv_mpu_dmp_motion_driver.h
+ros_car_freertos\mpu6050.o: application\DMP/dmpKey.h
+ros_car_freertos\mpu6050.o: application\DMP/dmpmap.h
+ros_car_freertos\mpu6050.o: G:\app\keil\ARM\ARMCC\Bin\..\include\stdio.h

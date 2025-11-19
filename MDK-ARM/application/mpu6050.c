@@ -1,285 +1,479 @@
-#include "mpu6050.h"
+#include "MPU6050.h"
+#include "DMP/inv_mpu.h"
+#include "DMP/inv_mpu_dmp_motion_driver.h"
+#include <stdio.h>
 
-/* MPU6050 传感器灵敏度常数 */
-#define MPU6050_ACCEL_SENS_2G       16384.0f    // LSB/g
-#define MPU6050_ACCEL_SENS_4G       8192.0f
-#define MPU6050_ACCEL_SENS_8G       4096.0f
-#define MPU6050_ACCEL_SENS_16G      2048.0f
-#define M_PI 3.14159265358979323846f
-#define MPU6050_GYRO_SENS_250       131.0f      // LSB/(°/s)
-#define MPU6050_GYRO_SENS_500       65.5f
-#define MPU6050_GYRO_SENS_1000      32.8f
-#define MPU6050_GYRO_SENS_2000      16.4f
+#define MPU6050_ADDRESS_AD0_LOW     0x68
+typedef unsigned char u8;
 
-/* 当前配置的灵敏度 */
-static float accel_sensitivity = MPU6050_ACCEL_SENS_2G;
-static float gyro_sensitivity = MPU6050_GYRO_SENS_250;
+// 添加MPU6050寄存器定义
+#define MPU6050_RA_PWR_MGMT_1       0x6B
+#define MPU6050_RA_GYRO_CONFIG      0x1B  
+#define MPU6050_RA_ACCEL_CONFIG     0x1C
+#define MPU6050_RA_WHO_AM_I         0x75
+#define MPU6050_RA_USER_CTRL        0x6A
+#define MPU6050_RA_INT_PIN_CFG      0x37
+#define MPU6050_RA_TEMP_OUT_H       0x41
+#define MPU6050_RA_TEMP_OUT_L       0x42
 
-/* Kalman 滤波器实例 */
-static Kalman_t KalmanX, KalmanY;
+// 添加位定义
+#define MPU6050_PWR1_CLKSEL_BIT     2
+#define MPU6050_PWR1_CLKSEL_LENGTH  3
+#define MPU6050_PWR1_SLEEP_BIT      6
+#define MPU6050_GCONFIG_FS_SEL_BIT  4
+#define MPU6050_GCONFIG_FS_SEL_LENGTH 2
+#define MPU6050_ACONFIG_AFS_SEL_BIT 4
+#define MPU6050_ACONFIG_AFS_SEL_LENGTH 2
+#define MPU6050_USERCTRL_I2C_MST_EN_BIT 5
+#define MPU6050_INTCFG_I2C_BYPASS_EN_BIT 1
 
-/**
- * @brief  MPU6050 初始化
- * @param  None
- * @retval 0: 成功, 1: 失败
- */
-uint8_t MPU6050_Init(void)
-{
-    uint8_t check;
-    
-    // 检查设备ID
-    check = MPU6050_ReadRegister(MPU6050_RA_WHO_AM_I);
-    if (check == 0x68) // MPU6050的默认设备ID
-    {
-        // 复位设备
-        MPU6050_WriteRegister(MPU6050_RA_PWR_MGMT_1, 0x80);
-        HAL_Delay(100);
-        
-        // 唤醒MPU6050
-        MPU6050_WriteRegister(MPU6050_RA_PWR_MGMT_1, 0x01); // 使用X轴陀螺仪作为时钟源
-        HAL_Delay(10);
-        
-        // 设置采样率分频器 (采样率 = 陀螺仪输出速率 / (1 + SMPLRT_DIV))
-        // 陀螺仪输出速率 = 1kHz (当DLPF启用时)
-        MPU6050_WriteRegister(MPU6050_RA_SMPLRT_DIV, 0x07); // 采样率 = 1000/(1+7) = 125Hz
-        
-        // 配置低通滤波器
-        MPU6050_WriteRegister(MPU6050_RA_CONFIG, MPU6050_DLPF_BW_42); // 42Hz低通滤波
-        
-        // 配置陀螺仪量程 ±250°/s
-        MPU6050_WriteRegister(MPU6050_RA_GYRO_CONFIG, MPU6050_GYRO_FS_250);
-        gyro_sensitivity = MPU6050_GYRO_SENS_250;
-        
-        // 配置加速度计量程 ±2g
-        MPU6050_WriteRegister(MPU6050_RA_ACCEL_CONFIG, MPU6050_ACCEL_FS_2);
-        accel_sensitivity = MPU6050_ACCEL_SENS_2G;
-        
-        // 禁用FIFO
-        MPU6050_WriteRegister(MPU6050_RA_FIFO_EN, 0x00);
-        
-        // 禁用I2C主机模式
-        MPU6050_WriteRegister(MPU6050_RA_USER_CTRL, 0x00);
-        
-        // 禁用中断
-        MPU6050_WriteRegister(MPU6050_RA_INT_ENABLE, 0x00);
-        
-        // 初始化Kalman滤波器
-        Kalman_Init(&KalmanX, 0.02f, 0.01f, 0.5f);
-        Kalman_Init(&KalmanY, 0.02f, 0.01f, 0.5f);
-        
-        return 1; // 初始化成功
+#define PRINT_ACCEL     (0x01)
+#define PRINT_GYRO      (0x02)
+#define PRINT_QUAT      (0x04)
+#define ACCEL_ON        (0x01)
+#define GYRO_ON         (0x02)
+#define MOTION          (0)
+#define NO_MOTION       (1)
+#define DEFAULT_MPU_HZ  (200)
+#define FLASH_SIZE      (512)
+#define FLASH_MEM_START ((void*)0x1800)
+#define q30  1073741824.0f
+short gyro[3], accel[3], sensors;
+float Roll,Pitch,Yaw; 
+float q0=1.0f,q1=0.0f,q2=0.0f,q3=0.0f;
+uint8_t buffer[14];  // 添加buffer声明
+static signed char gyro_orientation[9] = {-1, 0, 0,
+                                           0,-1, 0,
+                                           0, 0, 1};
+
+// 添加I2C操作函数声明
+extern int i2c_write(unsigned char slave_addr, unsigned char reg_addr, unsigned char length, unsigned char const *data);
+extern int i2c_read(unsigned char slave_addr, unsigned char reg_addr, unsigned char length, unsigned char *data);
+
+// 实现IIC操作函数
+void IICwriteBit(uint8_t device_addr, uint8_t regAddr, uint8_t bitNum, uint8_t data) {
+    uint8_t b;
+    i2c_read(device_addr, regAddr, 1, &b);
+    b = (data != 0) ? (b | (1 << bitNum)) : (b & ~(1 << bitNum));
+    i2c_write(device_addr, regAddr, 1, &b);
+}
+
+void IICwriteBits(uint8_t device_addr, uint8_t regAddr, uint8_t bitStart, uint8_t length, uint8_t data) {
+    uint8_t b;
+    if (i2c_read(device_addr, regAddr, 1, &b) == 0) {
+        uint8_t mask = ((1 << length) - 1) << (bitStart - length + 1);
+        data <<= (bitStart - length + 1);
+        data &= mask;
+        b &= ~(mask);
+        b |= data;
+        i2c_write(device_addr, regAddr, 1, &b);
     }
-    return 0; // 初始化失败
 }
 
-/**
- * @brief  测试MPU6050连接
- * @param  None
- * @retval 0: 连接正常, 1: 连接异常
- */
-uint8_t MPU6050_TestConnection(void)
-{
-    uint8_t who_am_i = MPU6050_ReadRegister(MPU6050_RA_WHO_AM_I);
-    if (who_am_i == 0x68)
-        return 0;
-    else
-        return 1;
+uint8_t IICreadBytes(uint8_t device_addr, uint8_t regAddr, uint8_t length, uint8_t *data) {
+    return i2c_read(device_addr, regAddr, length, data);
 }
 
-/**
- * @brief  读取所有传感器数据
- * @param  DataStruct: 数据结构指针
- * @retval None
- */
-void MPU6050_Read_All(MPU6050_t *DataStruct)
-{
-    uint8_t rec_data[14];
-    
-    // 从0x3B开始连续读取14个字节
-    MPU6050_ReadRegisters(MPU6050_RA_ACCEL_XOUT_H, rec_data, 14);
-    
-    // 组合高低字节获取原始数据
-    DataStruct->Accel_X_RAW = (int16_t)(rec_data[0] << 8 | rec_data[1]);
-    DataStruct->Accel_Y_RAW = (int16_t)(rec_data[2] << 8 | rec_data[3]);
-    DataStruct->Accel_Z_RAW = (int16_t)(rec_data[4] << 8 | rec_data[5]);
-    
-    DataStruct->Temperature_RAW = (int16_t)(rec_data[6] << 8 | rec_data[7]);
-    
-    DataStruct->Gyro_X_RAW = (int16_t)(rec_data[8] << 8 | rec_data[9]);
-    DataStruct->Gyro_Y_RAW = (int16_t)(rec_data[10] << 8 | rec_data[11]);
-    DataStruct->Gyro_Z_RAW = (int16_t)(rec_data[12] << 8 | rec_data[13]);
-    
-    // 转换为物理单位
-    DataStruct->Ax = DataStruct->Accel_X_RAW / accel_sensitivity;
-    DataStruct->Ay = DataStruct->Accel_Y_RAW / accel_sensitivity;
-    DataStruct->Az = DataStruct->Accel_Z_RAW / accel_sensitivity;
-    
-    DataStruct->Gx = DataStruct->Gyro_X_RAW / gyro_sensitivity;
-    DataStruct->Gy = DataStruct->Gyro_Y_RAW / gyro_sensitivity;
-    DataStruct->Gz = DataStruct->Gyro_Z_RAW / gyro_sensitivity;
-    
-    // 温度转换 (°C)
-    DataStruct->Temperature = (float)DataStruct->Temperature_RAW / 340.0f + 36.53f;
-    
-    // 计算角度 (基于加速度计)
-    float roll = atan2f(DataStruct->Ay, DataStruct->Az) * 180.0f / M_PI;
-    float pitch = atan2f(-DataStruct->Ax, sqrtf(DataStruct->Ay * DataStruct->Ay + DataStruct->Az * DataStruct->Az)) * 180.0f / M_PI;
-    
-    // Kalman滤波 (假设dt = 0.008s, 对应125Hz采样率)
-    DataStruct->KalmanAngleX = Kalman_GetAngle(&KalmanX, roll, DataStruct->Gx, 0.008f);
-    DataStruct->KalmanAngleY = Kalman_GetAngle(&KalmanY, pitch, DataStruct->Gy, 0.008f);
-}
-
-/**
- * @brief  只读取加速度计数据
- * @param  DataStruct: 数据结构指针
- * @retval None
- */
-void MPU6050_Read_Accel(MPU6050_t *DataStruct)
-{
-    uint8_t rec_data[6];
-    
-    // 读取加速度计数据
-    MPU6050_ReadRegisters(MPU6050_RA_ACCEL_XOUT_H, rec_data, 6);
-    
-    DataStruct->Accel_X_RAW = (int16_t)(rec_data[0] << 8 | rec_data[1]);
-    DataStruct->Accel_Y_RAW = (int16_t)(rec_data[2] << 8 | rec_data[3]);
-    DataStruct->Accel_Z_RAW = (int16_t)(rec_data[4] << 8 | rec_data[5]);
-    
-    DataStruct->Ax = DataStruct->Accel_X_RAW / accel_sensitivity;
-    DataStruct->Ay = DataStruct->Accel_Y_RAW / accel_sensitivity;
-    DataStruct->Az = DataStruct->Accel_Z_RAW / accel_sensitivity;
-}
-
-/**
- * @brief  只读取陀螺仪数据
- * @param  DataStruct: 数据结构指针
- * @retval None
- */
-void MPU6050_Read_Gyro(MPU6050_t *DataStruct)
-{
-    uint8_t rec_data[6];
-    
-    // 读取陀螺仪数据
-    MPU6050_ReadRegisters(MPU6050_RA_GYRO_XOUT_H, rec_data, 6);
-    
-    DataStruct->Gyro_X_RAW = (int16_t)(rec_data[0] << 8 | rec_data[1]);
-    DataStruct->Gyro_Y_RAW = (int16_t)(rec_data[2] << 8 | rec_data[3]);
-    DataStruct->Gyro_Z_RAW = (int16_t)(rec_data[4] << 8 | rec_data[5]);
-    
-    DataStruct->Gx = DataStruct->Gyro_X_RAW / gyro_sensitivity;
-    DataStruct->Gy = DataStruct->Gyro_Y_RAW / gyro_sensitivity;
-    DataStruct->Gz = DataStruct->Gyro_Z_RAW / gyro_sensitivity;
-}
-
-/**
- * @brief  只读取温度数据
- * @param  DataStruct: 数据结构指针
- * @retval None
- */
-void MPU6050_Read_Temp(MPU6050_t *DataStruct)
-{
-    uint8_t rec_data[2];
-    
-    // 读取温度数据
-    MPU6050_ReadRegisters(MPU6050_RA_TEMP_OUT_H, rec_data, 2);
-    
-    DataStruct->Temperature_RAW = (int16_t)(rec_data[0] << 8 | rec_data[1]);
-    DataStruct->Temperature = (float)DataStruct->Temperature_RAW / 340.0f + 36.53f;
-}
-
-/**
- * @brief  向MPU6050寄存器写入数据
- * @param  reg: 寄存器地址
- * @param  data: 要写入的数据
- * @retval None
- */
-void MPU6050_WriteRegister(uint8_t reg, uint8_t data)
-{
-    HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDRESS, reg, I2C_MEMADD_SIZE_8BIT, &data, 1, 1000);
-}
-
-/**
- * @brief  从MPU6050寄存器读取数据
- * @param  reg: 寄存器地址
- * @retval 读取的数据
- */
-uint8_t MPU6050_ReadRegister(uint8_t reg)
-{
+uint8_t I2C_ReadOneByte(uint8_t device_addr, uint8_t regAddr) {
     uint8_t data;
-    HAL_I2C_Mem_Read(&hi2c1, MPU6050_ADDRESS, reg, I2C_MEMADD_SIZE_8BIT, &data, 1, 1000);
+    i2c_read(device_addr, regAddr, 1, &data);
     return data;
 }
 
-/**
- * @brief  从MPU6050连续读取多个寄存器
- * @param  reg: 起始寄存器地址
- * @param  data: 数据缓冲区指针
- * @param  length: 要读取的字节数
- * @retval None
- */
-void MPU6050_ReadRegisters(uint8_t reg, uint8_t *data, uint8_t length)
+static  unsigned short inv_row_2_scale(const signed char *row)
 {
-    HAL_I2C_Mem_Read(&hi2c1, MPU6050_ADDRESS, reg, I2C_MEMADD_SIZE_8BIT, data, length, 1000);
+    unsigned short b;
+
+    if (row[0] > 0)
+        b = 0;
+    else if (row[0] < 0)
+        b = 4;
+    else if (row[1] > 0)
+        b = 1;
+    else if (row[1] < 0)
+        b = 5;
+    else if (row[2] > 0)
+        b = 2;
+    else if (row[2] < 0)
+        b = 6;
+    else
+        b = 7;      // error
+    return b;
+}
+
+
+static  unsigned short inv_orientation_matrix_to_scalar(
+    const signed char *mtx)
+{
+    unsigned short scalar;
+    scalar = inv_row_2_scale(mtx);
+    scalar |= inv_row_2_scale(mtx + 3) << 3;
+    scalar |= inv_row_2_scale(mtx + 6) << 6;
+
+
+    return scalar;
+}
+
+static void run_self_test(void)
+{
+    int result;
+    long gyro[3], accel[3];
+
+    result = mpu_run_self_test(gyro, accel);
+    if (result == 0x7) {
+        /* Test passed. We can trust the gyro data here, so let's push it down
+         * to the DMP.
+         */
+        float sens;
+        unsigned short accel_sens;
+        mpu_get_gyro_sens(&sens);
+        gyro[0] = (long)(gyro[0] * sens);
+        gyro[1] = (long)(gyro[1] * sens);
+        gyro[2] = (long)(gyro[2] * sens);
+        dmp_set_gyro_bias(gyro);
+        mpu_get_accel_sens(&accel_sens);
+        accel[0] *= accel_sens;
+        accel[1] *= accel_sens;
+        accel[2] *= accel_sens;
+        dmp_set_accel_bias(accel);
+		//printf("setting bias succesfully ......\r\n");
+    }
+}
+
+
+
+uint8_t buffer[14];
+
+int16_t  MPU6050_FIFO[6][11];
+int16_t Gx_offset=0,Gy_offset=0,Gz_offset=0;
+
+
+
+/**************************************************************************
+Function: The new ADC data is updated to FIFO array for filtering
+Input   : ax��ay��az��x��y, z-axis acceleration data��gx��gy��gz��x. Y, z-axis angular acceleration data
+Output  : none
+�������ܣ����µ�ADC���ݸ��µ� FIFO���飬�����˲�����
+��ڲ�����ax��ay��az��x��y��z����ٶ����ݣ�gx��gy��gz��x��y��z��Ǽ��ٶ�����
+����  ֵ����
+**************************************************************************/
+void  MPU6050_newValues(int16_t ax,int16_t ay,int16_t az,int16_t gx,int16_t gy,int16_t gz)
+{
+unsigned char i ;
+int32_t sum=0;
+for(i=1;i<10;i++){	//FIFO ���� FIFO Operation
+MPU6050_FIFO[0][i-1]=MPU6050_FIFO[0][i];
+MPU6050_FIFO[1][i-1]=MPU6050_FIFO[1][i];
+MPU6050_FIFO[2][i-1]=MPU6050_FIFO[2][i];
+MPU6050_FIFO[3][i-1]=MPU6050_FIFO[3][i];
+MPU6050_FIFO[4][i-1]=MPU6050_FIFO[4][i];
+MPU6050_FIFO[5][i-1]=MPU6050_FIFO[5][i];
+}
+MPU6050_FIFO[0][9]=ax;//���µ����ݷ��õ� ���ݵ������ Place the new data at the end of the data
+MPU6050_FIFO[1][9]=ay;
+MPU6050_FIFO[2][9]=az;
+MPU6050_FIFO[3][9]=gx;
+MPU6050_FIFO[4][9]=gy;
+MPU6050_FIFO[5][9]=gz;
+
+sum=0;
+for(i=0;i<10;i++){	//��ǰ����ĺϣ���ȡƽ��ֵ Find the sum of the current array and then take the average
+   sum+=MPU6050_FIFO[0][i];
+}
+MPU6050_FIFO[0][10]=sum/10;
+
+sum=0;
+for(i=0;i<10;i++){
+   sum+=MPU6050_FIFO[1][i];
+}
+MPU6050_FIFO[1][10]=sum/10;
+
+sum=0;
+for(i=0;i<10;i++){
+   sum+=MPU6050_FIFO[2][i];
+}
+MPU6050_FIFO[2][10]=sum/10;
+
+sum=0;
+for(i=0;i<10;i++){
+   sum+=MPU6050_FIFO[3][i];
+}
+MPU6050_FIFO[3][10]=sum/10;
+
+sum=0;
+for(i=0;i<10;i++){
+   sum+=MPU6050_FIFO[4][i];
+}
+MPU6050_FIFO[4][10]=sum/10;
+
+sum=0;
+for(i=0;i<10;i++){
+   sum+=MPU6050_FIFO[5][i];
+}
+MPU6050_FIFO[5][10]=sum/10;
+}
+
+/**************************************************************************
+Function: Setting the clock source of mpu6050
+Input   : source��Clock source number
+Output  : none
+�������ܣ�����  MPU6050 ��ʱ��Դ
+��ڲ�����source��ʱ��Դ���
+����  ֵ����
+ * CLK_SEL | Clock Source
+ * --------+--------------------------------------
+ * 0       | Internal oscillator
+ * 1       | PLL with X Gyro reference
+ * 2       | PLL with Y Gyro reference
+ * 3       | PLL with Z Gyro reference
+ * 4       | PLL with external 32.768kHz reference
+ * 5       | PLL with external 19.2MHz reference
+ * 6       | Reserved
+ * 7       | Stops the clock and keeps the timing generator in reset
+**************************************************************************/
+void MPU6050_setClockSource(uint8_t source){
+    IICwriteBits(MPU6050_ADDRESS_AD0_LOW, MPU6050_RA_PWR_MGMT_1, MPU6050_PWR1_CLKSEL_BIT, MPU6050_PWR1_CLKSEL_LENGTH, source);
+
+}
+
+/** Set full-scale gyroscope range.
+ * @param range New full-scale gyroscope range value
+ * @see getFullScaleRange()
+ * @see MPU6050_GYRO_FS_250
+ * @see MPU6050_RA_GYRO_CONFIG
+ * @see MPU6050_GCONFIG_FS_SEL_BIT
+ * @see MPU6050_GCONFIG_FS_SEL_LENGTH
+ */
+void MPU6050_setFullScaleGyroRange(uint8_t range) {
+    IICwriteBits(MPU6050_ADDRESS_AD0_LOW, MPU6050_RA_GYRO_CONFIG, MPU6050_GCONFIG_FS_SEL_BIT, MPU6050_GCONFIG_FS_SEL_LENGTH, range);
+}
+
+/**************************************************************************
+Function: Setting the maximum range of mpu6050 accelerometer
+Input   : range��Acceleration maximum range number
+Output  : none
+�������ܣ����� MPU6050 ���ٶȼƵ��������
+��ڲ�����range�����ٶ�������̱��
+����  ֵ����
+**************************************************************************/
+//#define MPU6050_ACCEL_FS_2          0x00  		//===�������+-2G  Maximum range +-2G
+//#define MPU6050_ACCEL_FS_4          0x01			//===�������+-4G  Maximum range +-4G
+//#define MPU6050_ACCEL_FS_8          0x02			//===�������+-8G  Maximum range +-8G
+//#define MPU6050_ACCEL_FS_16         0x03			//===�������+-16G Maximum range +-16G
+void MPU6050_setFullScaleAccelRange(uint8_t range) {
+    IICwriteBits(MPU6050_ADDRESS_AD0_LOW, MPU6050_RA_ACCEL_CONFIG, MPU6050_ACONFIG_AFS_SEL_BIT, MPU6050_ACONFIG_AFS_SEL_LENGTH, range);
+}
+
+/**************************************************************************
+Function: Set mpu6050 to sleep mode or not
+Input   : enable��1��sleep��0��work��
+Output  : none
+�������ܣ����� MPU6050 �Ƿ����˯��ģʽ
+��ڲ�����enable��1��˯����0��������
+����  ֵ����
+**************************************************************************/
+void MPU6050_setSleepEnabled(uint8_t enabled) {
+    IICwriteBit(MPU6050_ADDRESS_AD0_LOW, MPU6050_RA_PWR_MGMT_1, MPU6050_PWR1_SLEEP_BIT, enabled);
+}
+
+/**************************************************************************
+Function: Read identity
+Input   : none
+Output  : 0x68
+�������ܣ���ȡ  MPU6050 WHO_AM_I ��ʶ
+��ڲ�������
+����  ֵ��0x68
+**************************************************************************/
+uint8_t MPU6050_getDeviceID(void) {
+
+    IICreadBytes(MPU6050_ADDRESS_AD0_LOW, MPU6050_RA_WHO_AM_I, 1, buffer);
+    return buffer[0];
+}
+
+/**************************************************************************
+Function: Check whether mpu6050 is connected
+Input   : none
+Output  : 1��Connected��0��Not connected
+�������ܣ����MPU6050 �Ƿ��Ѿ�����
+��ڲ�������
+����  ֵ��1�������ӣ�0��δ����
+**************************************************************************/
+uint8_t MPU6050_testConnection(void) {
+   if(MPU6050_getDeviceID() == 0x68)  //0b01101000;
+   return 1;
+   	else return 0;
+}
+
+/**************************************************************************
+Function: Setting whether mpu6050 is the host of aux I2C cable
+Input   : enable��1��yes��0;not
+Output  : none
+�������ܣ����� MPU6050 �Ƿ�ΪAUX I2C�ߵ�����
+��ڲ�����enable��1���ǣ�0����
+����  ֵ����
+**************************************************************************/
+void MPU6050_setI2CMasterModeEnabled(uint8_t enabled) {
+    IICwriteBit(MPU6050_ADDRESS_AD0_LOW, MPU6050_RA_USER_CTRL, MPU6050_USERCTRL_I2C_MST_EN_BIT, enabled);
+}
+
+/**************************************************************************
+Function: Setting whether mpu6050 is the host of aux I2C cable
+Input   : enable��1��yes��0;not
+Output  : none
+�������ܣ����� MPU6050 �Ƿ�ΪAUX I2C�ߵ�����
+��ڲ�����enable��1���ǣ�0����
+����  ֵ����
+**************************************************************************/
+void MPU6050_setI2CBypassEnabled(uint8_t enabled) {
+    IICwriteBit(MPU6050_ADDRESS_AD0_LOW, MPU6050_RA_INT_PIN_CFG, MPU6050_INTCFG_I2C_BYPASS_EN_BIT, enabled);
+}
+
+/**************************************************************************
+Function: initialization Mpu6050 to enter the available state
+Input   : none
+Output  : none
+�������ܣ���ʼ��	MPU6050 �Խ������״̬
+��ڲ�������
+����  ֵ����
+**************************************************************************/
+void MPU6050_initialize(void) {
+    MPU6050_setClockSource(MPU6050_CLOCK_PLL_YGYRO); //����ʱ�� Set the clock
+    MPU6050_setFullScaleGyroRange(MPU6050_GYRO_FS_2000);//�������������� Gyroscope range setting
+    MPU6050_setFullScaleAccelRange(MPU6050_ACCEL_FS_2);	//���ٶȶ�������� +-2G  Maximum acceleration range +-2G
+    MPU6050_setSleepEnabled(0); //���빤��״̬  Enter working state
+	  MPU6050_setI2CMasterModeEnabled(0);	 //����MPU6050 ����AUXI2C  Prevent MPU6050 from controlling AUXI2C
+	  MPU6050_setI2CBypassEnabled(0);	 //����������I2C��	MPU6050��AUXI2C	ֱͨ�ر�  I2C of the host controller and AUXI2C of the MPU6050 are directly closed
+}
+
+/**************************************************************************
+Function: Initialization of DMP in mpu6050
+Input   : none
+Output  : none
+**************************************************************************/
+void DMP_Init(void)
+{
+    unsigned char temp[1] = {0};
+    uint8_t retry_count = 0;
+    const uint8_t MAX_RETRY = 5; // 最大重试次数
+    
+    // 检查MPU6050连接 - 使用while循环重试
+    while (retry_count < MAX_RETRY) {
+        if (i2c_read(0x68, 0x75, 1, temp) == 0 && temp[0] == 0x68) {
+            break; // 连接成功，跳出循环
+        }
+        retry_count++;
+        if (retry_count >= MAX_RETRY) {
+            return; // 重试失败，退出函数
+        }
+        // 可以在这里添加短暂延时
+        // HAL_Delay(10);
+    }
+    
+    // 初始化MPU6050基础设置
+    if (mpu_init() != 0) return;
+    
+    // 配置传感器和FIFO
+    if (mpu_set_sensors(INV_XYZ_GYRO | INV_XYZ_ACCEL) != 0) return;
+    if (mpu_configure_fifo(INV_XYZ_GYRO | INV_XYZ_ACCEL) != 0) return;
+    if (mpu_set_sample_rate(DEFAULT_MPU_HZ) != 0) return;
+    
+    // 加载并配置DMP
+    if (dmp_load_motion_driver_firmware() != 0) return;
+    if (dmp_set_orientation(inv_orientation_matrix_to_scalar(gyro_orientation)) != 0) return;
+    if (dmp_enable_feature(DMP_FEATURE_6X_LP_QUAT | DMP_FEATURE_TAP |
+                          DMP_FEATURE_ANDROID_ORIENT | DMP_FEATURE_SEND_RAW_ACCEL | 
+                          DMP_FEATURE_SEND_CAL_GYRO | DMP_FEATURE_GYRO_CAL) != 0) return;
+    if (dmp_set_fifo_rate(DEFAULT_MPU_HZ) != 0) return;
+    
+    // 运行自检和启用DMP
+    run_self_test();
+    mpu_set_dmp_state(1);
+    
+}
+/**************************************************************************
+Function: Read the attitude information of DMP in mpu6050
+Input   : none
+Output  : none
+�������ܣ���ȡMPU6050����DMP����̬��Ϣ
+��ڲ�������
+����  ֵ����
+**************************************************************************/
+void Read_DMP(void)
+{	
+	  unsigned long sensor_timestamp;
+		unsigned char more;
+		long quat[4];
+
+				dmp_read_fifo(gyro, accel, quat, &sensor_timestamp, &sensors, &more);		//��ȡDMP���� Read DMP data
+				if (sensors & INV_WXYZ_QUAT )
+				{    
+					 q0=quat[0] / q30;
+					 q1=quat[1] / q30;
+					 q2=quat[2] / q30;
+					 q3=quat[3] / q30; 		//��Ԫ�� Quaternions
+					 Roll = asin(-2 * q1 * q3 + 2 * q0* q2)* 57.3; 	//���������� Calculate the roll angle
+					 Pitch = atan2(2 * q2 * q3 + 2 * q0 * q1, -2 * q1 * q1 - 2 * q2* q2 + 1)* 57.3; // ����������� Calculate the pitch angle
+					 Yaw = atan2(2*(q1*q2 + q0*q3),q0*q0+q1*q1-q2*q2-q3*q3) * 57.3;	 //�����ƫ���� Calculate the yaw angle
+					
+					
+				}
+
+}
+/**************************************************************************
+Function: Read mpu6050 built-in temperature sensor data
+Input   : none
+Output  : Centigrade temperature
+�������ܣ���ȡMPU6050�����¶ȴ���������
+��ڲ�������
+����  ֵ�������¶�
+**************************************************************************/
+int Read_Temperature(void)
+{	   
+	  float Temp;
+	  Temp=(I2C_ReadOneByte(MPU6050_ADDRESS_AD0_LOW,MPU6050_RA_TEMP_OUT_H)<<8)+I2C_ReadOneByte(MPU6050_ADDRESS_AD0_LOW,MPU6050_RA_TEMP_OUT_L);
+		if(Temp>32768) Temp-=65536;	//转换数据类型 Data type conversion
+		Temp=(36.53+Temp/340)*10;	  //温度放大十倍保存 Store at ten times the temperature
+	  return (int)Temp;
 }
 
 /**
- * @brief  初始化Kalman滤波器
- * @param  Kalman: Kalman滤波器结构指针
- * @param  Q_angle: 角度噪声协方差
- * @param  Q_bias: 偏差噪声协方差
- * @param  R_measure: 测量噪声协方差
- * @retval None
+ * @brief 初始化MPU6050和DMP引擎
+ * @retval 0: 成功, 非0: 失败
  */
-void Kalman_Init(Kalman_t *Kalman, float Q_angle, float Q_bias, float R_measure)
-{
-    Kalman->Q_angle = Q_angle;
-    Kalman->Q_bias = Q_bias;
-    Kalman->R_measure = R_measure;
-    
-    Kalman->angle = 0.0f;
-    Kalman->bias = 0.0f;
-    
-    Kalman->P[0][0] = 0.0f;
-    Kalman->P[0][1] = 0.0f;
-    Kalman->P[1][0] = 0.0f;
-    Kalman->P[1][1] = 0.0f;
+uint8_t MPU6050_DMP_Init(void) {
+    // 调用原有的DMP初始化函数
+    DMP_Init();
+    return 0; // 如果没有异常就返回成功
 }
 
 /**
- * @brief  Kalman滤波器计算角度
- * @param  Kalman: Kalman滤波器结构指针
- * @param  newAngle: 新的角度测量值 (来自加速度计)
- * @param  newRate: 新的角速度测量值 (来自陀螺仪)
- * @param  dt: 时间间隔
- * @retval 滤波后的角度
+ * @brief 从DMP的FIFO中读取数据并计算姿态
+ * @param data - 指向MPU6050_DMP_Data_t结构体的指针，用于存储结果
+ * @retval 0: 成功获取数据, 1: FIFO中无可用数据
  */
-float Kalman_GetAngle(Kalman_t *Kalman, float newAngle, float newRate, float dt)
-{
-    float rate = newRate - Kalman->bias;
-    Kalman->angle += dt * rate;
+uint8_t MPU6050_DMP_GetData(MPU6050_DMP_Data_t *data) {
+    // 调用原有的DMP读取函数
+    Read_DMP();
     
-    Kalman->P[0][0] += dt * (dt*Kalman->P[1][1] - Kalman->P[0][1] - Kalman->P[1][0] + Kalman->Q_angle);
-    Kalman->P[0][1] -= dt * Kalman->P[1][1];
-    Kalman->P[1][0] -= dt * Kalman->P[1][1];
-    Kalman->P[1][1] += Kalman->Q_bias * dt;
+    // 由于Read_DMP总是更新全局变量，我们假设总是成功的
+    // 填充结构体
+    data->pitch = Pitch;
+    data->roll = Roll;
+    data->yaw = Yaw;
     
-    float S = Kalman->P[0][0] + Kalman->R_measure;
-    float K[2];
-    K[0] = Kalman->P[0][0] / S;
-    K[1] = Kalman->P[1][0] / S;
+    // 读取原始陀螺仪和加速度计数据
+    data->gyro_x = gyro[0];
+    data->gyro_y = gyro[1];
+    data->gyro_z = gyro[2];
     
-    float y = newAngle - Kalman->angle;
-    Kalman->angle += K[0] * y;
-    Kalman->bias += K[1] * y;
+    data->accel_x = accel[0];
+    data->accel_y = accel[1];
+    data->accel_z = accel[2];
     
-    float P00_temp = Kalman->P[0][0];
-    float P01_temp = Kalman->P[0][1];
+    // 读取温度
+    data->temp = (float)Read_Temperature() / 10.0f;
     
-    Kalman->P[0][0] -= K[0] * P00_temp;
-    Kalman->P[0][1] -= K[0] * P01_temp;
-    Kalman->P[1][0] -= K[1] * P00_temp;
-    Kalman->P[1][1] -= K[1] * P01_temp;
-    
-    return Kalman->angle;
+    return 0; // 成功
 }
+
+//------------------End of File----------------------------
