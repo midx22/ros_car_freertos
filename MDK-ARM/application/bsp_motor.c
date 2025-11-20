@@ -16,6 +16,8 @@
 /* Includes ------------------------------------------------------------------*/
 #include "bsp_motor.h"
 #include "usart.h"
+#include "pid.h"
+#include "bsp_encoder.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -26,6 +28,9 @@
 /* Private macro -------------------------------------------------------------*/
 
 /* Private variables ---------------------------------------------------------*/
+// 外部电机实体声明 (在freertos.c中定义)
+extern Motor_t left_motor;
+extern Motor_t right_motor;
 
 /* Private function prototypes -----------------------------------------------*/
 static uint32_t Speed_To_PWM(int8_t speed);
@@ -128,11 +133,11 @@ int8_t Motor_SetSpeed(Motor_t *motor, int8_t speed)
 	{
         // 负数（反转）
         dir_level = 1;
-        pwm_value = Speed_To_PWM(100 + actual_speed);  // actual_speed是负数
+        pwm_value = Speed_To_PWM(100+actual_speed);  // actual_speed是负数
         motor->state = MOTOR_STATE_BACKWARD;
     } 
-	else 
-	{
+    else 
+    {
         // 正数（正转）
         dir_level = 0;
         pwm_value = Speed_To_PWM(actual_speed);
@@ -322,7 +327,7 @@ int8_t Motor_SetSpeed_Debug(Motor_t *motor, int8_t speed)
         dir_level = 1;
         pwm_value = Speed_To_PWM(100 + actual_speed);
         motor->state = MOTOR_STATE_BACKWARD;
-        printf("Motor BACKWARD: speed=%d, actual=%ld, DIR=1, PWM=%lu\r\n", 
+        printf("Motor BACKWARD: speed=%d, actual=%d, DIR=1, PWM=%u\r\n", 
                speed, actual_speed, pwm_value);
     } 
     else 
@@ -331,7 +336,7 @@ int8_t Motor_SetSpeed_Debug(Motor_t *motor, int8_t speed)
         dir_level = 0;
         pwm_value = Speed_To_PWM(actual_speed);
         motor->state = MOTOR_STATE_FORWARD;
-        printf("Motor FORWARD: speed=%d, actual=%ld, DIR=0, PWM=%lu\r\n", 
+        printf("Motor FORWARD: speed=%d, actual=%d, DIR=0, PWM=%u\r\n", 
                speed, actual_speed, pwm_value);
     }
     
@@ -350,31 +355,92 @@ int8_t Motor_SetSpeed_Debug(Motor_t *motor, int8_t speed)
 }
 
 /**
- * @brief 电机正反转测试函数
+ * @brief 双轮PID定速控制函数
+ * @param left_target_speed: 左轮目标速度 (cm/s)
+ * @param right_target_speed: 右轮目标速度 (cm/s)
  */
-void Motor_DirectionTest(Motor_t *motor)
+void Motor_set_speed(float left_target_speed, float right_target_speed)
 {
-    printf("\n=== 电机正反转测试开始 ===\r\n");
+    // PID参数: Kp=3.0, Ki=0.1, Kd=0.1
+    const float PID_PARAMS[3] = {3.0f, 0.01f, 0.0f};
     
-    // 测试正转
-    printf("测试正转 50%%速度...\r\n");
-    Motor_SetSpeed_Debug(motor, 50);
-    HAL_Delay(3000);
+    // 左右轮各自的PID控制器
+    static pid_type_def left_motor_pid;
+    static pid_type_def right_motor_pid;
+    static uint8_t pid_initialized = 0;
     
-    // 停止
-    printf("停止电机...\r\n");
-    Motor_SetSpeed_Debug(motor, 0);
-    HAL_Delay(1000);
+    // 初始化PID控制器（仅执行一次）
+    if (!pid_initialized) {
+        PID_init(&left_motor_pid, PID_DELTA, PID_PARAMS, 100.0f, 50.0f);
+        PID_init(&right_motor_pid, PID_DELTA, PID_PARAMS, 100.0f, 50.0f);
+        pid_initialized = 1;
+    }
     
-    // 测试反转
-    printf("测试反转 50%%速度...\r\n");
-    Motor_SetSpeed_Debug(motor, -50);
-    HAL_Delay(3000);
+    // 获取当前实际速度 (使用编码器数据)
+    float left_current_speed = Encoder_GetLeftSpeed_CmPerSec();
+    float right_current_speed = Encoder_GetRightSpeed_CmPerSec();
     
-    // 停止
-    printf("停止电机...\r\n");
-    Motor_SetSpeed_Debug(motor, 0);
+    // PID计算，输出电机控制量
+    float left_output = PID_calc(&left_motor_pid, left_target_speed, left_current_speed);
+    float right_output = PID_calc(&right_motor_pid, right_target_speed, right_current_speed);
     
-    printf("=== 电机正反转测试结束 ===\r\n\n");
+    // 限制输出范围 [-100, 100]
+    if (left_output > 100.0f) left_output = 100.0f;
+    if (left_output < -100.0f) left_output = -100.0f;
+    if (right_output > 100.0f) right_output = 100.0f;
+    if (right_output < -100.0f) right_output = -100.0f;
+    
+    // 设置电机 PWM 输出
+    Motor_SetSpeed(&left_motor, (int8_t)left_output);
+    Motor_SetSpeed(&right_motor, (int8_t)right_output);
 }
 
+/**
+ * @brief 更高级的双轮PID定速控制函数（带参数调节）
+ * @param left_target: 左轮目标速度 (cm/s)
+ * @param right_target: 右轮目标速度 (cm/s)
+ * @param kp, ki, kd: PID参数
+ */
+void Motor_set_speed_advanced(float left_target, float right_target, float kp, float ki, float kd)
+{
+    // 动态PID参数
+    const float PID_PARAMS[3] = {kp, ki, kd};
+    
+    // 静态PID控制器
+    static pid_type_def left_pid, right_pid;
+    static uint8_t advanced_init = 0;
+    static float last_kp = 0, last_ki = 0, last_kd = 0;
+    
+    // 初始化或参数变化时重新初始化
+    if (!advanced_init || last_kp != kp || last_ki != ki || last_kd != kd) {
+        PID_init(&left_pid, PID_POSITION, PID_PARAMS, 100.0f, 50.0f);
+        PID_init(&right_pid, PID_POSITION, PID_PARAMS, 100.0f, 50.0f);
+        last_kp = kp; last_ki = ki; last_kd = kd;
+        advanced_init = 1;
+    }
+    
+    // 获取实际速度
+    float left_actual = Encoder_GetLeftSpeed_CmPerSec();
+    float right_actual = Encoder_GetRightSpeed_CmPerSec();
+    
+    // PID计算
+    float left_pwm = PID_calc(&left_pid, left_target, left_actual);
+    float right_pwm = PID_calc(&right_pid, right_target, right_actual);
+    
+    // 输出限幅
+    left_pwm = (left_pwm > 100) ? 100 : (left_pwm < -100) ? -100 : left_pwm;
+    right_pwm = (right_pwm > 100) ? 100 : (right_pwm < -100) ? -100 : right_pwm;
+    
+    // 设置电机
+    Motor_SetSpeed(&left_motor, (int8_t)left_pwm);
+    Motor_SetSpeed(&right_motor, (int8_t)right_pwm);
+}
+
+/**
+ * @brief 停止双轮PID控制
+ */
+void Motor_stop_pid_control(void)
+{
+    Motor_SetSpeed(&left_motor, 0);
+    Motor_SetSpeed(&right_motor, 0);
+}

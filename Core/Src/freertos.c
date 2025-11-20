@@ -50,6 +50,9 @@ extern DMA_HandleTypeDef hdma_uart5_rx;  // 添加UART5 DMA声明
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -60,6 +63,8 @@ int my_printf(UART_HandleTypeDef *huart, const char *format, ...);
 uint8_t Get_DMP_Data(MPU6050_DMP_Data_t *data);
 uint8_t Get_Vehicle_Angle(float *pitch, float *roll, float *yaw);
 uint8_t Is_Vehicle_Tilted(float threshold);
+void MPU6050_Convert_GyroData(MPU6050_DMP_Data_t *data);
+void MPU6050_Convert_GyroData(MPU6050_DMP_Data_t *data);
 
 // 速度控制函数声明 (已移动到bsp_motor.h)
 void Test_Motor_Direction(void);
@@ -80,15 +85,20 @@ uint8_t uart5_rx_buffer[UART_RX_BUFFER_SIZE];  // 添加UART5接收缓冲区
 Motor_t left_motor;
 Motor_t right_motor;
 
+// 目标速度控制变量
+static volatile float target_left_speed = 0.0f;  // 左轮目标速度 (cm/s)
+static volatile float target_right_speed = 0.0f; // 右轮目标速度 (cm/s)
+static volatile uint8_t speed_update_flag = 0;   // 速度更新标志
+
 
 // MPU6050 数据结构
 MPU6050_DMP_Data_t mpu6050_data;
 static uint8_t mpu6050_init_success = 0;
 
-// 电机测试状态变量
-static uint32_t motor_test_start_time = 0;
-static uint8_t motor_test_step = 0;
-static uint8_t motor_test_active = 1;  // 启动测试
+// 角速度数据处理相关变量
+static float gyro_x_dps = 0.0f;  // X轴角速度 (度/秒)
+static float gyro_y_dps = 0.0f;  // Y轴角速度 (度/秒)
+static float gyro_z_dps = 0.0f;  // Z轴角速度 (度/秒)
 
 // FreeRTOS流缓冲区
 #define STREAM_BUFFER_SIZE 512
@@ -310,32 +320,24 @@ void Start_motor_task(void *argument)
   /* USER CODE BEGIN Start_motor_task */
   osDelay(1500); // 等待编码器任务稳定
    
-  my_printf(&huart1, "=== Motor Test Task Started ===\r\n");
-  my_printf(&huart1, "Motor test sequence will begin in 3 seconds...\r\n");
-  
-  // 初始化测试参数
-  motor_test_start_time = HAL_GetTick() + 3000; // 3秒后开始测试
-  motor_test_step = 0;
-  motor_test_active = 1;
-          
-  uint32_t last_time = HAL_GetTick();
-  const uint32_t CONTROL_INTERVAL = 20;   // 20ms控制周期 (50Hz)
+
+
 
   /* Infinite loop */
   for(;;)
   {
-    uint32_t current_time = HAL_GetTick();
 
-    // 每20ms执行一次控制循环
-    if (current_time - last_time >= CONTROL_INTERVAL) {
-      last_time = current_time;
-      
+
+    // 每20ms执行一次PID控制循环
+
       // 更新编码器数据
       Encoder_Update();
       
-
+      // 执行PID控制（使用目标速度）
+      Motor_set_speed(target_left_speed, target_right_speed);
       
-    }
+
+
 
     osDelay(5); // 5ms基础延时
   }
@@ -391,29 +393,43 @@ void Start_encoder_task(void *argument)
   osDelay(1000); // 等待系统稳定
   
   uint32_t print_time = 0;
-  const uint32_t PRINT_INTERVAL = 500;   // 500ms打印间隔
+  const uint32_t PRINT_INTERVAL = 100;   // 500ms打印间隔
+
+
 
   /* Infinite loop */
   for(;;)
   {
     uint32_t current_time = HAL_GetTick();
     
-    // 每10ms更新编码器数据（仅用于显示，不参与控制）
+    // 每10ms更新编码器数据
     Encoder_Update();
     
-    // 获取编码器原始数据
-    int32_t left_count = GET_LEFT_COUNT();
-    int32_t right_count = GET_RIGHT_COUNT();
-    int16_t left_speed_raw = GET_LEFT_SPEED();   // 脉冲/采样周期
-    int16_t right_speed_raw = GET_RIGHT_SPEED(); // 脉冲/采样周期
+    // 更新机器人位姿 (使用MPU6050的yaw角)
+    float mpu_yaw_rad = mpu6050_data.yaw * M_PI / 180.0f;  // 转换为弧度
+    Robot_UpdatePose(mpu_yaw_rad); 
     
-    /* 每500ms打印一次编码器数据 */
+    /* 每500ms打印一次完整数据 */
     if (current_time - print_time >= PRINT_INTERVAL) {
-      print_time = current_time;
+      print_time = current_time;		
       
-      // 简单显示编码器原始数据
-      my_printf(&huart1, "Encoder: L_count=%ld, R_count=%ld, L_speed=%d, R_speed=%d\r\n", 
-                left_count, right_count, left_speed_raw, right_speed_raw);
+      // 获取机器人位姿数据
+      RobotPose_t* pose = Robot_GetPose();
+      
+
+      my_printf(&huart1, "  Left:  %.2f cm/s = %.3f m/s\r\n", 
+                Encoder_GetLeftSpeed_CmPerSec(), 
+                Encoder_GetLeftSpeed_MPerSec());
+      my_printf(&huart1, "  Right: %.2f cm/s = %.3f m/s\r\n", 
+                Encoder_GetRightSpeed_CmPerSec(), 
+                Encoder_GetRightSpeed_MPerSec());
+
+      // 机器人位姿
+      my_printf(&huart1, "Robot Pose:\r\n");
+      my_printf(&huart1, "  Position: X=%.3f m, Y=%.3f m\r\n", 
+                pose->x, pose->y);
+      
+
     }
     
     // 精确的10ms延时
@@ -435,15 +451,13 @@ void Start_mpu6050_task(void *argument)
   osDelay(2000); // 等待系统稳定
 
 
-  my_printf(&huart1, "=== MPU6050 Task Started ===\r\n");
-
   // 循环尝试初始化DMP，直到成功
   MPU6050_DMP_Init();
       
   osDelay(12000);
 
   mpu6050_init_success = 1;
-  my_printf(&huart1, "MPU6050 DMP Initialized Successfully!\r\n");
+
 
   /* Infinite loop */
   for(;;)
@@ -452,16 +466,23 @@ void Start_mpu6050_task(void *argument)
     if (mpu6050_init_success) {
       // 尝试从DMP获取数据
       if (MPU6050_DMP_GetData(&mpu6050_data) == 0) {
+        // 转换角速度数据
+        MPU6050_Convert_GyroData(&mpu6050_data);
+        
         // 每1秒打印一次传感器数据
-
-          
-          // my_printf(&huart1, "\r\n--- DMP Data ---\r\n");
-          // my_printf(&huart1, "Pitch: %.2f, Roll: %.2f, Yaw: %.2f\r\n", 
-          //           mpu6050_data.pitch, mpu6050_data.roll, mpu6050_data.yaw);
-          // my_printf(&huart1, "Temp: %.2f C\r\n", mpu6050_data.temp);
-          // my_printf(&huart1, "----------------\r\n");
+        static uint32_t last_print_time = 0;
+        uint32_t current_time = HAL_GetTick();
+        if (current_time - last_print_time >= 10) {
+          last_print_time = current_time;
+//          
+//          my_printf(&huart1, "Pitch: %.2f, Roll: %.2f, Yaw: %.2f\r\n", 
+//                    mpu6050_data.pitch, mpu6050_data.roll, mpu6050_data.yaw);
+//          my_printf(&huart1, "  Gyro X: %7.2f °/s\r\n", gyro_x_dps);
+//          my_printf(&huart1, "  Gyro Y: %7.2f °/s\r\n", gyro_y_dps);
+//          my_printf(&huart1, "  Gyro Z: %7.2f °/s\r\n", gyro_z_dps);
         }
       }
+    }
     
     
     // 精确延时
@@ -483,10 +504,7 @@ void Start_blue_tooth(void *argument)
   osDelay(1000); // 等待系统稳定
   
   size_t received_bytes;
-  
-  my_printf(&huart1, "=== Simple Motor Control Task Started ===\r\n");
-  my_printf(&huart1, "Commands: G(Forward) K(Backward) H(Left) J(Right) I(Stop) ?(Debug)\r\n");
-  
+
   /* Infinite loop */
   for(;;)
   {
@@ -506,39 +524,43 @@ void Start_blue_tooth(void *argument)
       {
         char command = uart5_tx_buffer[0];
         
+        // 设置目标速度 (不直接调用PID函数)
         switch(command)
         {
           case 'G':  // 前进
-                Motor_SetSpeed(&left_motor, -70);
-                Motor_SetSpeed(&right_motor, -10);
+                target_left_speed = 5.0f;
+                target_right_speed = 5.0f;
+                
+                
             break;
             
           case 'K':  // 后退
-                Motor_SetSpeed(&left_motor, 10);
-                Motor_SetSpeed(&right_motor, 70);
+                target_left_speed = -5.0f;
+                target_right_speed = -5.0f;
+               
             break;
             
-          case 'H':  // 左转            A4950_SetDualSpeed(20, 60);  // 左轮慢，右轮快
-                Motor_SetSpeed(&left_motor, 10);
-                Motor_SetSpeed(&right_motor, -10);
+          case 'H':  // 左转 - 差速转向
+                target_left_speed = -5.0f;
+                target_right_speed = 5.0f;
+              
             break;
             
-          case 'J':  // 右转
+          case 'J':  // 右转 - 差速转向
+                target_left_speed = 5.0f;
+                target_right_speed = -5.0f;
 
-                Motor_SetSpeed(&left_motor, -70); 
-                Motor_SetSpeed(&right_motor, 70);
+              
             break;
             
           case 'I':  // 停止
-                 Motor_SetSpeed(&left_motor, 0); 
-                Motor_SetSpeed(&right_motor, 0);
+                target_left_speed = 0.0f;
+                target_right_speed = 0.0f;
 
             break;
             
+         
 
-            
-          default:
-            break;
         }
       }
       
@@ -567,6 +589,25 @@ int my_printf(UART_HandleTypeDef *huart, const char *format, ...)
 	va_end(arg);
 	HAL_UART_Transmit(huart, (uint8_t *)buffer, (uint16_t)len, 0xFF);
 	return len;
+}
+
+/**
+ * @brief 角速度原始数据转换为度/秒
+ * @param data MPU6050 DMP数据结构体指针
+ */
+void MPU6050_Convert_GyroData(MPU6050_DMP_Data_t *data)
+{
+    // MPU6050陀螺仪的灵敏度取决于配置
+    // 假设使用±250°/s满量程，16位分辨率
+    // 灵敏度 = 250*2 / 65536 = 0.007629 度/s per LSB
+    // 但实际上通常使用 131 LSB/(°/s) 对于±250°/s范围
+    
+    const float GYRO_SENSITIVITY = 131.0f;  // LSB per 度/秒 (±250°/s 范围)
+    
+    // 转换为度/秒
+    gyro_x_dps = (float)data->gyro_x / GYRO_SENSITIVITY;
+    gyro_y_dps = (float)data->gyro_y / GYRO_SENSITIVITY;
+    gyro_z_dps = (float)data->gyro_z / GYRO_SENSITIVITY;
 }
 
 /* USER CODE END Application */

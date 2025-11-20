@@ -35,3 +35,4 @@ ros_car_freertos\bsp_encoder.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_ha
 ros_car_freertos\bsp_encoder.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h
 ros_car_freertos\bsp_encoder.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h
 ros_car_freertos\bsp_encoder.o: ../Core/Inc/tim.h
+ros_car_freertos\bsp_encoder.o: G:\app\keil\ARM\ARMCC\Bin\..\include\math.h

@@ -24,6 +24,7 @@ extern "C" {
 #include "main.h"
 #include "tim.h"
 #include "gpio.h"
+#include "pid.h"
 
 /* Exported types ------------------------------------------------------------*/
 
@@ -61,8 +62,8 @@ typedef struct {
 /* Exported constants --------------------------------------------------------*/
 #define MOTOR_SPEED_MAX         100      // 最大速度
 #define MOTOR_SPEED_MIN         -100     // 最小速度
-#define MOTOR_PWM_PERIOD        7499     // PWM周期 (ARR值，与TIM1->ARR一致)
-#define MOTOR_MIN_PWM_THRESHOLD 60       // 最小PWM阈值
+#define MOTOR_PWM_PERIOD        8399     // PWM周期 (ARR值，与TIM1->ARR一致)
+#define MOTOR_MIN_PWM_THRESHOLD 5000       // 最小PWM阈值
 
 /* Exported macros -----------------------------------------------------------*/
 
@@ -129,6 +130,21 @@ void Motor_DirectionTest(Motor_t* motor);
  * @retval 0: 成功, -1: 参数错误
  */
 int8_t Motor_SetSpeed_Debug(Motor_t* motor, int8_t speed);
+
+/**
+ * @brief 双轮PID定速控制函数
+ * @param left_target_speed: 左轮目标速度 (cm/s)
+ * @param right_target_speed: 右轮目标速度 (cm/s)
+ */
+void Motor_set_speed(float left_target_speed, float right_target_speed);
+
+/**
+ * @brief 更高级的双轮PID定速控制函数（带参数调节）
+ * @param left_target: 左轮目标速度 (cm/s)
+ * @param right_target: 右轮目标速度 (cm/s)
+ * @param kp, ki, kd: PID参数
+ */
+void Motor_set_speed_advanced(float left_target, float right_target, float kp, float ki, float kd);
 
 #ifdef __cplusplus
 }

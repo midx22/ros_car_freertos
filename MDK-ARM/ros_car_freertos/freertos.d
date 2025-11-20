@@ -56,5 +56,5 @@ ros_car_freertos\freertos.o: ./application/bsp_encoder.h
 ros_car_freertos\freertos.o: ../Core/Inc/tim.h
 ros_car_freertos\freertos.o: ./application/bsp_motor.h
 ros_car_freertos\freertos.o: ../Core/Inc/gpio.h
-ros_car_freertos\freertos.o: ./application/mpu6050.h
 ros_car_freertos\freertos.o: ./application/pid.h
+ros_car_freertos\freertos.o: ./application/mpu6050.h
