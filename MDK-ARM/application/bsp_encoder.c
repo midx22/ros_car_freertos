@@ -265,8 +265,9 @@ void Robot_UpdatePose(float mpu_yaw_rad)
     float right_distance = (float)delta_right * WHEEL_CIRCUMFERENCE_CM / (ENCODER_PPR * 100.0f);
     
     // 微分驱动运动学计算
-    float center_distance = (left_distance + right_distance) / 2.0f;  // 中心移动距离
-    float encoder_delta_theta = (right_distance - left_distance) / WHEEL_BASE_M;  // 编码器角度变化
+
+    float center_distance = -((left_distance + right_distance) / 2.0f);
+    float encoder_delta_theta = (left_distance - right_distance) / WHEEL_BASE_M;  // 编码器角度变化
     
     // 使用MPU6050的航向角作为主要角度源
     robot_pose.theta = mpu_yaw_rad;

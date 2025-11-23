@@ -72,6 +72,11 @@ void Test_Motor_Direction(void);
 // 电机测试函数声明
 void Motor_Test_Sequence(void);
 void Motor_Test_Step_Handler(uint32_t current_time);
+
+// ROS指令处理函数
+int8_t Parse_ROS_Command(uint8_t *buffer, uint16_t length);
+void ROS_Twist_To_WheelSpeed(float linear_x, float angular_z, float *left_speed_cms, float *right_speed_cms);
+void Process_ROS_Command(void);
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -90,10 +95,33 @@ static volatile float target_left_speed = 0.0f;  // 左轮目标速度 (cm/s)
 static volatile float target_right_speed = 0.0f; // 右轮目标速度 (cm/s)
 static volatile uint8_t speed_update_flag = 0;   // 速度更新标志
 
+// ROS里程计数据结构
+typedef struct {
+    uint32_t timestamp;       // 时间戳 (ms)
+    float position_x;         // X位置 (m)
+    float position_y;         // Y位置 (m)
+    float orientation_theta;  // 航向角 (rad)
+    float linear_velocity;    // 线速度 (m/s)
+    float angular_velocity;   // 角速度 (rad/s)
+    float left_wheel_vel;     // 左轮速度 (m/s)
+    float right_wheel_vel;    // 右轮速度 (m/s)
+} ROSOdometry_t;
+
+static ROSOdometry_t ros_odom_data;
+
+// ROS指令数据结构
+typedef struct {
+    float linear_x;   // 线速度 (m/s)
+    float angular_z;  // 角速度 (rad/s)
+    uint8_t updated;  // 新指令标志
+} ROS_Cmd_t;
+
+static volatile ROS_Cmd_t ros_cmd = {0};
+static volatile uint32_t last_cmd_time = 0;
+
 
 // MPU6050 数据结构
 MPU6050_DMP_Data_t mpu6050_data;
-static uint8_t mpu6050_init_success = 0;
 
 // 角速度数据处理相关变量
 static float gyro_x_dps = 0.0f;  // X轴角速度 (度/秒)
@@ -281,29 +309,11 @@ void StartDefaultTask(void *argument)
   /* USER CODE BEGIN StartDefaultTask */
   osDelay(2000); // 等待其他任务启动
   
-  uint32_t status_print_time = 0;
-  const uint32_t STATUS_PRINT_INTERVAL = 10000; // 每10秒打印一次系统状态
-  
-  my_printf(&huart1, "=== Default Task Started ===\r\n");
-  
   /* Infinite loop */
   for(;;)
   {
-    uint32_t current_time = HAL_GetTick();
-    
-    // 每10秒打印一次系统状态
-    if(current_time - status_print_time >= STATUS_PRINT_INTERVAL)
-    {
-      status_print_time = current_time;
-      
-      my_printf(&huart1, "\r\n=== System Status ===\r\n");
-      my_printf(&huart1, "Uptime: %lu seconds\r\n", current_time / 1000);
-      my_printf(&huart1, "Free Heap: %u bytes\r\n", xPortGetFreeHeapSize());
-      my_printf(&huart1, "All tasks running normally\r\n");
-      my_printf(&huart1, "====================\r\n\r\n");
-    }
-    
-    osDelay(1000); // 1秒延时
+    // 系统监控任务(无输出)
+    osDelay(5000); // 5秒延时
   }
   /* USER CODE END StartDefaultTask */
 }
@@ -320,25 +330,26 @@ void Start_motor_task(void *argument)
   /* USER CODE BEGIN Start_motor_task */
   osDelay(1500); // 等待编码器任务稳定
    
-
-
+  uint32_t last_time = HAL_GetTick();
+  const uint32_t CONTROL_INTERVAL = 4;   // 4ms控制周期 (200Hz)
 
   /* Infinite loop */
   for(;;)
   {
-
+    uint32_t current_time = HAL_GetTick();
 
     // 每20ms执行一次PID控制循环
-
+    if (current_time - last_time >= CONTROL_INTERVAL) {
+      last_time = current_time;
+      
       // 更新编码器数据
       Encoder_Update();
       
       // 执行PID控制（使用目标速度）
-      Motor_set_speed(target_left_speed, target_right_speed);
-      
-
-
-
+     
+    }
+    
+     Motor_set_speed(target_left_speed, target_right_speed);
     osDelay(5); // 5ms基础延时
   }
   /* USER CODE END Start_motor_task */
@@ -354,28 +365,66 @@ void Start_motor_task(void *argument)
 void Start_uart_task(void *argument)
 {
   /* USER CODE BEGIN Start_uart_task */
+  osDelay(3000); // 等待其他传感器初始化完成
+  
   size_t received_bytes;
+  uint32_t last_odom_time = 0;
+  const uint32_t ODOM_INTERVAL = 20; // 20Hz发送里程计数据
+  const uint32_t CMD_TIMEOUT = 1000; // 1000ms指令超时
   
   /* Infinite loop */
   for(;;)
   {
-    // 从流缓冲区读取数据，最多等待50ms
+    uint32_t current_time = HAL_GetTick();
+    
+    // 处理接收到的ROS指令
     received_bytes = xStreamBufferReceive(xUart1StreamBuffer,
                                         uart_tx_buffer,
                                         UART_RX_BUFFER_SIZE,
-                                        pdMS_TO_TICKS(50));
+                                        pdMS_TO_TICKS(5));
     
     if(received_bytes > 0)
     {
-      // 回显接收到的数据
-      HAL_UART_Transmit(&huart1, uart_tx_buffer, received_bytes, 1000);
-      
-      // 清空发送缓冲区
+      // 解析ROS指令
+      if (Parse_ROS_Command(uart_tx_buffer, received_bytes) == 0) {
+        last_cmd_time = current_time;  // 记录指令时间
+        Process_ROS_Command();         // 处理速度指令
+      }
       memset(uart_tx_buffer, 0, received_bytes);
     }
     
-    // 给其他任务让出时间片
-    osDelay(1);
+    // 指令超时检查 - 1秒无指令自动停止
+    if (current_time - last_cmd_time > CMD_TIMEOUT) {
+      target_left_speed = 0.0f;
+      target_right_speed = 0.0f;
+      speed_update_flag = 1;
+    }
+    
+    // 定期发送ROS里程计数据
+    if(current_time - last_odom_time >= ODOM_INTERVAL)
+    {
+      last_odom_time = current_time;
+      
+      // 获取机器人位姿数据
+      RobotPose_t* pose = Robot_GetPose();
+      
+      // 更新里程计数据
+      ros_odom_data.position_x = pose->x;
+      ros_odom_data.position_y = pose->y;
+      ros_odom_data.orientation_theta = pose->theta;
+      ros_odom_data.linear_velocity = pose->vx;
+      ros_odom_data.angular_velocity = pose->omega;
+
+      // 发送CSV格式数据
+      my_printf(&huart1, "%.4f,%.4f,%.4f,%.4f,%.4f\r\n",
+                ros_odom_data.position_x,
+                ros_odom_data.position_y,
+                ros_odom_data.orientation_theta,
+                ros_odom_data.linear_velocity,
+                ros_odom_data.angular_velocity);
+    }
+    
+    osDelay(5); // 5ms延时
   }
   /* USER CODE END Start_uart_task */
 }
@@ -391,46 +440,16 @@ void Start_encoder_task(void *argument)
 {
   /* USER CODE BEGIN Start_encoder_task */
   osDelay(1000); // 等待系统稳定
-  
-  uint32_t print_time = 0;
-  const uint32_t PRINT_INTERVAL = 100;   // 500ms打印间隔
-
-
 
   /* Infinite loop */
   for(;;)
   {
-    uint32_t current_time = HAL_GetTick();
-    
     // 每10ms更新编码器数据
     Encoder_Update();
     
     // 更新机器人位姿 (使用MPU6050的yaw角)
     float mpu_yaw_rad = mpu6050_data.yaw * M_PI / 180.0f;  // 转换为弧度
-    Robot_UpdatePose(mpu_yaw_rad); 
-    
-    /* 每500ms打印一次完整数据 */
-    if (current_time - print_time >= PRINT_INTERVAL) {
-      print_time = current_time;		
-      
-      // 获取机器人位姿数据
-      RobotPose_t* pose = Robot_GetPose();
-      
-
-      my_printf(&huart1, "  Left:  %.2f cm/s = %.3f m/s\r\n", 
-                Encoder_GetLeftSpeed_CmPerSec(), 
-                Encoder_GetLeftSpeed_MPerSec());
-      my_printf(&huart1, "  Right: %.2f cm/s = %.3f m/s\r\n", 
-                Encoder_GetRightSpeed_CmPerSec(), 
-                Encoder_GetRightSpeed_MPerSec());
-
-      // 机器人位姿
-      my_printf(&huart1, "Robot Pose:\r\n");
-      my_printf(&huart1, "  Position: X=%.3f m, Y=%.3f m\r\n", 
-                pose->x, pose->y);
-      
-
-    }
+    Robot_UpdatePose(mpu_yaw_rad);
     
     // 精确的10ms延时
     osDelay(10);
@@ -450,42 +469,22 @@ void Start_mpu6050_task(void *argument)
   /* USER CODE BEGIN Start_mpu6050_task */
   osDelay(2000); // 等待系统稳定
 
-
-  // 循环尝试初始化DMP，直到成功
+  // 初始化DMP
   MPU6050_DMP_Init();
-      
-  osDelay(12000);
-
-  mpu6050_init_success = 1;
 
 
   /* Infinite loop */
   for(;;)
   {
-    
-    if (mpu6050_init_success) {
-      // 尝试从DMP获取数据
+
+      // 从 DMP 获取数据
       if (MPU6050_DMP_GetData(&mpu6050_data) == 0) {
         // 转换角速度数据
         MPU6050_Convert_GyroData(&mpu6050_data);
-        
-        // 每1秒打印一次传感器数据
-        static uint32_t last_print_time = 0;
-        uint32_t current_time = HAL_GetTick();
-        if (current_time - last_print_time >= 10) {
-          last_print_time = current_time;
-//          
-//          my_printf(&huart1, "Pitch: %.2f, Roll: %.2f, Yaw: %.2f\r\n", 
-//                    mpu6050_data.pitch, mpu6050_data.roll, mpu6050_data.yaw);
-//          my_printf(&huart1, "  Gyro X: %7.2f °/s\r\n", gyro_x_dps);
-//          my_printf(&huart1, "  Gyro Y: %7.2f °/s\r\n", gyro_y_dps);
-//          my_printf(&huart1, "  Gyro Z: %7.2f °/s\r\n", gyro_z_dps);
-        }
       }
-    }
     
     
-    // 精确延时
+    // 10ms延时
     osDelay(10);
   }
   /* USER CODE END Start_mpu6050_task */
@@ -516,59 +515,49 @@ void Start_blue_tooth(void *argument)
     
     if(received_bytes > 0)
     {
-      // 在 USART1 上输出接收到的数据
-      HAL_UART_Transmit(&huart1, uart5_tx_buffer, received_bytes, 1000);
-      my_printf(&huart1, "\r\n");
-      
       if(received_bytes >= 1)
       {
         char command = uart5_tx_buffer[0];
         
-        // 设置目标速度 (不直接调用PID函数)
+        // 设置目标速度 (不输出调试信息)
         switch(command)
         {
           case 'G':  // 前进
-                target_left_speed = 5.0f;
-                target_right_speed = 5.0f;
-                
-                
+                target_left_speed = 10.0f;
+                target_right_speed = 10.0f;
+                speed_update_flag = 1;
             break;
             
           case 'K':  // 后退
-                target_left_speed = -5.0f;
-                target_right_speed = -5.0f;
-               
+                target_left_speed = -10.0f;
+                target_right_speed = -10.0f;
+                speed_update_flag = 1;
             break;
             
-          case 'H':  // 左转 - 差速转向
-                target_left_speed = -5.0f;
-                target_right_speed = 5.0f;
-              
+          case 'H':  // 左转
+                target_left_speed = 10.0f;
+                target_right_speed = -10.0f;
+                speed_update_flag = 1;
             break;
             
-          case 'J':  // 右转 - 差速转向
-                target_left_speed = 5.0f;
-                target_right_speed = -5.0f;
-
-              
+          case 'J':  // 右转
+                target_left_speed = -10.0f;
+                target_right_speed = 10.0f;
+                speed_update_flag = 1;
             break;
             
           case 'I':  // 停止
                 target_left_speed = 0.0f;
                 target_right_speed = 0.0f;
-
+                speed_update_flag = 1;
             break;
-            
-         
-
+        
         }
       }
       
       // 清空缓冲区
       memset(uart5_tx_buffer, 0, received_bytes);
     }
-    
-
     
     osDelay(5); // 5ms基础延时
   }
@@ -577,20 +566,6 @@ void Start_blue_tooth(void *argument)
 
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
-int my_printf(UART_HandleTypeDef *huart, const char *format, ...)
-{
-	char buffer[512];
-	va_list arg;
-	int len;
-	
-	// 初始化可变参数列表
-	va_start(arg, format);
-	len = vsnprintf(buffer, sizeof(buffer), format, arg);
-	va_end(arg);
-	HAL_UART_Transmit(huart, (uint8_t *)buffer, (uint16_t)len, 0xFF);
-	return len;
-}
-
 /**
  * @brief 角速度原始数据转换为度/秒
  * @param data MPU6050 DMP数据结构体指针
@@ -610,5 +585,97 @@ void MPU6050_Convert_GyroData(MPU6050_DMP_Data_t *data)
     gyro_z_dps = (float)data->gyro_z / GYRO_SENSITIVITY;
 }
 
+/**
+ * @brief 解析ROS速度指令
+ * @param buffer: 接收到的数据缓冲区
+ * @param length: 数据长度
+ * @return 0: 解析成功, -1: 解析失败
+ */
+int8_t Parse_ROS_Command(uint8_t *buffer, uint16_t length)
+{
+    // 确保字符串结尾
+    if (length >= 127) return -1;
+    buffer[length] = '\0';
+    
+    // 检查是否为CMD格式
+    if (strncmp((char*)buffer, "CMD,", 4) == 0) {
+        float linear_x, angular_z;
+        
+        // 解析 CMD,linear_x,angular_z
+        int parsed = sscanf((char*)buffer + 4, "%f,%f", &linear_x, &angular_z);
+        
+        if (parsed == 2) {
+            // 速度范围检查 (安全限制)
+            if (linear_x >= -2.0f && linear_x <= 2.0f &&    // 线速度限制 ±2m/s
+                angular_z >= -5.0f && angular_z <= 5.0f) {   // 角速度限制 ±5rad/s
+                
+                ros_cmd.linear_x = -linear_x;  // 修复前进后退方向
+                ros_cmd.angular_z = -angular_z; // 转向方向保持不变
+                ros_cmd.updated = 1;
+                
+                return 0;  // 解析成功
+            }
+        }
+    }
+    
+    return -1;  // 解析失败
+}
+
+/**
+ * @brief 将ROS Twist指令转换为差速轮速度
+ * @param linear_x: 线速度 (m/s)
+ * @param angular_z: 角速度 (rad/s)
+ * @param left_speed_cms: 输出左轮速度 (cm/s)
+ * @param right_speed_cms: 输出右轮速度 (cm/s)
+ */
+void ROS_Twist_To_WheelSpeed(float linear_x, float angular_z, 
+                             float *left_speed_cms, float *right_speed_cms)
+{
+    // Differential drive kinematics
+    float wheel_base_half = WHEEL_BASE_M / 2.0f;  // Use existing define from bsp_encoder.h
+    
+    // Calculate wheel speeds (m/s)
+    float left_speed_ms = linear_x - (angular_z * wheel_base_half);
+    float right_speed_ms = linear_x + (angular_z * wheel_base_half);
+    
+    // Convert to cm/s for motor PID functions
+    *left_speed_cms = left_speed_ms * 100.0f;   // m/s -> cm/s
+    *right_speed_cms = right_speed_ms * 100.0f; // m/s -> cm/s
+}
+
+/**
+ * @brief 处理ROS指令并更新电机目标速度
+ */
+void Process_ROS_Command(void)
+{
+    if (!ros_cmd.updated) return;
+    
+    // 转换为轮速
+    float left_target_cms, right_target_cms;
+    ROS_Twist_To_WheelSpeed(ros_cmd.linear_x, ros_cmd.angular_z, 
+                           &left_target_cms, &right_target_cms);
+    
+    // 更新目标速度变量
+    target_left_speed = left_target_cms;
+    target_right_speed = right_target_cms;
+    speed_update_flag = 1;
+    
+    // 清除更新标志
+    ros_cmd.updated = 0;
+}
+
+int my_printf(UART_HandleTypeDef *huart, const char *format, ...)
+{
+	char buffer[512];
+	va_list arg;
+	int len;
+	
+	// 初始化可变参数列表
+	va_start(arg, format);
+	len = vsnprintf(buffer, sizeof(buffer), format, arg);
+	va_end(arg);
+	HAL_UART_Transmit(huart, (uint8_t *)buffer, (uint16_t)len, 0xFF);
+	return len;
+}
 /* USER CODE END Application */
 

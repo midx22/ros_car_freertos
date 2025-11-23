@@ -361,8 +361,8 @@ int8_t Motor_SetSpeed_Debug(Motor_t *motor, int8_t speed)
  */
 void Motor_set_speed(float left_target_speed, float right_target_speed)
 {
-    // PID参数: Kp=3.0, Ki=0.1, Kd=0.1
-    const float PID_PARAMS[3] = {3.0f, 0.01f, 0.0f};
+    // PID参数: Kp=5.0, Ki=0.01, Kd=0.0
+    const float PID_PARAMS[3] = {8.0f, 0.10f, 0.0f};
     
     // 左右轮各自的PID控制器
     static pid_type_def left_motor_pid;
